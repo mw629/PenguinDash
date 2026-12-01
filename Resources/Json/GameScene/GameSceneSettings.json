@@ -48,7 +48,7 @@
     "camera": {
         "bankRollMultiplier": 0.0,
         "followSmoothSpeed": 10.0,
-        "followWeightX": 0.44999998807907104,
+        "followWeightX": 1.0,
         "followWeightY": 0.25,
         "isFollowPlayer": true,
         "transform": {

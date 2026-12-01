@@ -89,6 +89,7 @@ void GameSceneEffect::Initialize() {
   speedTrailEffect_->SetStop(true);
   speedTrailEffect_->SetLoop(true);
   speedTrailEffect_->SetSaveFileName("SpeedTrailparticle");
+  speedTrailBaseVelocityZ_ = speedTrailEffect_->GetMovementData().baseVelocity.z;
 
   // アイテム取得スパークル
   itemGetEffect_->Initialize();
@@ -165,6 +166,9 @@ void GameSceneEffect::PlayingUpdate(const Matrix4x4 &view,
     if (speedTrailActive_) {
       Vector3 trailPos = {playerPos.x, playerPos.y + 1.0f, playerPos.z + 4.0f};
       speedTrailEffect_->SetPosition(trailPos);
+      ParticleMovementData moveData = speedTrailEffect_->GetMovementData();
+      moveData.baseVelocity.z = speedTrailBaseVelocityZ_ * speedTrailSpeedScale_;
+      speedTrailEffect_->SetMovementData(moveData);
       speedTrailEffect_->SetStop(false);
     } else {
       speedTrailEffect_->SetStop(true);

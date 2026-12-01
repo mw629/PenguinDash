@@ -159,6 +159,11 @@ void GameCameraController::UpdateTransition(
       isCameraTransitioning_ = true;
       cameraTransitionTimer_ = 0.0f;
       startCameraTransform_ = cameraTransform_;
+      startCameraTransform_.translate.x += currentFollowOffset_.x;
+      startCameraTransform_.translate.y += currentFollowOffset_.y;
+      startCameraTransform_.rotate.z += currentBankRoll_;
+      currentFollowOffset_ = {0.0f, 0.0f, 0.0f};
+      currentBankRoll_ = 0.0f;
       targetCameraTransform_ = pendingCameraTargetTransform_;
       stageSettings->SetLaneCount(pendingLaneCount_);
     }
@@ -236,17 +241,33 @@ void GameCameraController::UpdateGameplayCamera(Player *player, float dt) {
 
   if (isFollowPlayer_) {
     Vector3 playerPos = player->GetTransform().translate;
-    float targetOffsetX = playerPos.x * followWeightX_;
+    float cosYaw = std::cos(cameraTransform_.rotate.y);
+    // 後方視点・ボス視点など正面/背面カメラ時のみ左右（X軸）追従を適用し、
+    // サイドビュー（1レーン横視点）での前後ズレを防ぐ
+    bool allowHorizontalFollow = (std::abs(cosYaw) > 0.6f);
+    float targetOffsetX = allowHorizontalFollow ? (playerPos.x * followWeightX_) : 0.0f;
     float targetOffsetY = (playerPos.y > 0.0f ? playerPos.y : 0.0f) * followWeightY_;
 
-    float t = std::clamp(followSmoothSpeed_ * dt, 0.0f, 1.0f);
+    float t = (dt > 0.0f)
+                  ? (1.0f - std::exp(-followSmoothSpeed_ * dt))
+                  : 0.0f;
+    t = std::clamp(t, 0.0f, 1.0f);
+
     currentFollowOffset_.x = Lerp(currentFollowOffset_.x, targetOffsetX, t);
     currentFollowOffset_.y = Lerp(currentFollowOffset_.y, targetOffsetY, t);
-    currentBankRoll_ = 0.0f;
+
+    // レーン移動時の横ズレに応じたカメラバンク（傾き）
+    float facingSign = (cosYaw >= 0.0f) ? 1.0f : -1.0f;
+    float targetBankRoll =
+        allowHorizontalFollow
+            ? -(targetOffsetX - currentFollowOffset_.x) * bankRollMultiplier_ * facingSign
+            : 0.0f;
+    currentBankRoll_ = Lerp(currentBankRoll_, targetBankRoll, t);
 
     Transform followTransform = cameraTransform_;
     followTransform.translate.x += currentFollowOffset_.x;
     followTransform.translate.y += currentFollowOffset_.y;
+    followTransform.rotate.z += currentBankRoll_;
 
     camera_->SetTransform(followTransform);
     gameCamera_->SetTransform(followTransform);
@@ -372,7 +393,7 @@ void GameCameraController::ImGui(Player *player,
     ImGui::Checkbox("プレイヤー追従を有効化", &isFollowPlayer_);
     if (isFollowPlayer_) {
       ImGui::SliderFloat("追従速度", &followSmoothSpeed_, 1.0f, 30.0f);
-      ImGui::SliderFloat("レーンX追従ウェイト", &followWeightX_, 0.0f, 1.0f);
+      ImGui::SliderFloat("レーンX追従ウェイト", &followWeightX_, 0.0f, 2.0f);
       ImGui::SliderFloat("ジャンプY追従ウェイト", &followWeightY_, 0.0f, 1.0f);
       ImGui::SliderFloat("バンク傾き量", &bankRollMultiplier_, 0.0f, 0.1f);
     }

@@ -91,9 +91,12 @@ public:
   void EmitBossImpact(const Vector3 &pos);
 
   /// <summary>
-  /// スピードライン（疾走風パーティクル）の有効・無効切り替え
+  /// スピードライン（疾走風パーティクル）の有効・無効と速度倍率を設定
   /// </summary>
-  void SetSpeedTrailActive(bool active) { speedTrailActive_ = active; }
+  void SetSpeedTrailActive(bool active, float speedScale = 1.0f) {
+    speedTrailActive_ = active;
+    speedTrailSpeedScale_ = speedScale;
+  }
   bool GetSpeedTrailActive() const { return speedTrailActive_; }
 
   Emitter* GetSnowEffect() const { return snowEffect_.get(); }
@@ -190,6 +193,8 @@ private:
   std::unique_ptr<Emitter> bossImpactEffect_;
 
   bool speedTrailActive_ = false;
+  float speedTrailSpeedScale_ = 1.0f;
+  float speedTrailBaseVelocityZ_ = -0.85f;
 
   // バリア
   std::unique_ptr<HexBarrier> barrier_;

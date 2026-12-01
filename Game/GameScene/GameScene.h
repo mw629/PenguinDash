@@ -138,8 +138,11 @@ private:
 
   // 風ポストエフェクト設定・制御
   float windPostEffectRatio_ = 0.0f;
-  float windStartSpeed_ = 0.25f; // 風が出始めるスクロール速度
-  float windMaxSpeed_ = 0.45f;   // 風が最大になるスクロール速度
+  float windEffectTime_ = 0.0f;    // 速度連動で積分する集中線アニメーション時間
+  float windStartSpeed_ = 0.45f;   // 風・集中線が出始めるスクロール速度（十分に加速してから発生）
+  float windMaxSpeed_ = 0.85f;     // 風・集中線が最大になるスクロール速度
+  float windAnimSpeedMin_ = 1.0f;  // 発生開始速度時の集中線アニメーション速度倍率
+  float windAnimSpeedMax_ = 3.2f;  // 最大到達速度時の集中線アニメーション速度倍率
   float windLineDensity_ = 1.0f;
   float windBlurDistortion_ = 1.0f;
   bool windPostEffectEnabled_ = true;

@@ -612,6 +612,16 @@ public:
 	/// </summary>
 	const EffectDefinitionData& GetBaseParticleData() const { return SetEffectDefinitionData_; }
 
+	/// <summary>
+	/// パーティクル移動パラメータを取得します。
+	/// </summary>
+	const ParticleMovementData& GetMovementData() const { return movementData_; }
+
+	/// <summary>
+	/// パーティクル移動パラメータを設定します。
+	/// </summary>
+	void SetMovementData(const ParticleMovementData& data) { movementData_ = data; }
+
 private:
 	// エディタ（EditorManager）専用の内部パラメータ参照
 	EffectShapeData& GetShapeDataRef() { return shapeData_; }

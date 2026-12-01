@@ -75,8 +75,9 @@ PixelShaderOutput main(VertexShaderOutput input)
     // ラインが存在するかどうかの確率（間引きで自然な粗密を作る）
     float linePresence = step(0.30f, r1); // 約70%のラインがアクティブ
     
-    // ラインの移動速度（疾走感）
-    float speed = 14.0f + r2 * 20.0f;
+    // ラインの移動速度（C++側でスクロール速度に応じて time の進行速度がスケールされる）
+    // 60fpsで最大倍率（~3.8x）時にもストロボ逆走（Δphase >= 0.5）が起きないレンジに設定
+    float speed = 4.0f + r2 * 3.5f;
     float linePhase = frac(time * speed + r3);
     
     // ラインの長さ・位置（放射方向に高速移動）

@@ -26,6 +26,10 @@ public:
   static constexpr Vector3 kDefaultFirstPersonOffset{0.0f, 0.5f, 0.0f};
   static constexpr float kDefaultTransitionDuration = 1.0f;
   static constexpr int kDefaultLaneCount = 3;
+  static constexpr float kDefaultFollowSmoothSpeed = 10.0f;
+  static constexpr float kDefaultFollowWeightX = 1.0f;
+  static constexpr float kDefaultFollowWeightY = 0.25f;
+  static constexpr float kDefaultBankRollMultiplier = 0.0f;
 
 private:
   static constexpr float kTransitionArcHeight = 10.0f;
@@ -59,10 +63,10 @@ private:
 
   // プレイヤー追従・バンク設定
   bool isFollowPlayer_ = true;
-  float followSmoothSpeed_ = 10.0f;
-  float followWeightX_ = 0.45f;
-  float followWeightY_ = 0.25f;
-  float bankRollMultiplier_ = 0.0f;
+  float followSmoothSpeed_ = kDefaultFollowSmoothSpeed;
+  float followWeightX_ = kDefaultFollowWeightX;
+  float followWeightY_ = kDefaultFollowWeightY;
+  float bankRollMultiplier_ = kDefaultBankRollMultiplier;
   Vector3 currentFollowOffset_{0.0f, 0.0f, 0.0f};
   float currentBankRoll_ = 0.0f;
 

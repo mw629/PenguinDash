@@ -509,8 +509,17 @@ void GameScene::UpdateWorldEntities(float timeScale, float speedMultiplier) {
   // --- エフェクト・パーティクルの更新と接地土煙・雪しぶきの発生判定 ---
   effectManager_->PlayingUpdate(view, player_->GetTransform().translate);
 
-  // スピードライン（高速スクロール時にスピード感ある風の粒子を発生）
-  effectManager_->SetSpeedTrailActive(stageSettings_->GetScrollSpeed() >= 0.28f);
+  // スピードライン（十分に加速した高速スクロール時に速度連動で風の粒子を発生）
+  float curScrollSpeed = stageSettings_->GetScrollSpeed();
+  float trailSpeedScale = 1.0f;
+  if (curScrollSpeed >= windStartSpeed_) {
+    float speedRange = (std::max)(0.001f, windMaxSpeed_ - windStartSpeed_);
+    float speedProgress =
+        std::clamp((curScrollSpeed - windStartSpeed_) / speedRange, 0.0f, 1.5f);
+    trailSpeedScale = 1.0f + speedProgress * 1.5f;
+  }
+  effectManager_->SetSpeedTrailActive(curScrollSpeed >= windStartSpeed_,
+                                      trailSpeedScale);
 
   if (player_->GetIsRolling()) {
     // お腹滑り（ロール）中は激しい雪しぶきを連続発生
@@ -1475,8 +1484,10 @@ void GameScene::ImGui() {
         ImGui::TextColored(ImVec4(0.4f, 0.85f, 1.0f, 1.0f), "[風ポストエフェクト (高速疾走演出)]");
         ImGui::Checkbox("風ポストエフェクト有効", &windPostEffectEnabled_);
         ImGui::ProgressBar(windPostEffectRatio_, ImVec2(0.0f, 0.0f), "風の強度 (Ratio)");
-        ImGui::SliderFloat("風の発生開始速度", &windStartSpeed_, 0.15f, 0.60f, "%.3f");
-        ImGui::SliderFloat("風の最大到達速度", &windMaxSpeed_, 0.25f, 1.00f, "%.3f");
+        ImGui::SliderFloat("風の発生開始速度", &windStartSpeed_, 0.15f, 0.90f, "%.3f");
+        ImGui::SliderFloat("風の最大到達速度", &windMaxSpeed_, 0.30f, 1.20f, "%.3f");
+        ImGui::SliderFloat("集中線アニメ速度(最小)", &windAnimSpeedMin_, 0.5f, 3.0f, "%.2fx");
+        ImGui::SliderFloat("集中線アニメ速度(最大)", &windAnimSpeedMax_, 1.0f, 5.0f, "%.2fx");
         ImGui::SliderFloat("風ラインの密度", &windLineDensity_, 0.2f, 3.0f, "%.2f");
         ImGui::SliderFloat("ブラー・歪み強度", &windBlurDistortion_, 0.0f, 3.0f, "%.2f");
 
@@ -2136,6 +2147,8 @@ bool GameScene::SaveSettingsToJson(const std::string &fileName) {
     root["windEffect"]["enabled"] = windPostEffectEnabled_;
     root["windEffect"]["startSpeed"] = windStartSpeed_;
     root["windEffect"]["maxSpeed"] = windMaxSpeed_;
+    root["windEffect"]["animSpeedMin"] = windAnimSpeedMin_;
+    root["windEffect"]["animSpeedMax"] = windAnimSpeedMax_;
     root["windEffect"]["density"] = windLineDensity_;
     root["windEffect"]["blurDistortion"] = windBlurDistortion_;
 
@@ -2594,6 +2607,10 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
         windStartSpeed_ = we["startSpeed"].get<float>();
       if (we.contains("maxSpeed"))
         windMaxSpeed_ = we["maxSpeed"].get<float>();
+      if (we.contains("animSpeedMin"))
+        windAnimSpeedMin_ = we["animSpeedMin"].get<float>();
+      if (we.contains("animSpeedMax"))
+        windAnimSpeedMax_ = we["animSpeedMax"].get<float>();
       if (we.contains("density"))
         windLineDensity_ = we["density"].get<float>();
       if (we.contains("blurDistortion"))
@@ -2623,10 +2640,14 @@ void GameScene::ResetSettingsToDefault() {
   // 2. カメラ設定
   cameraController_->Reset();
   cameraController_->SetFollowPlayer(true);
-  cameraController_->SetFollowSmoothSpeed(10.0f);
-  cameraController_->SetFollowWeightX(0.45f);
-  cameraController_->SetFollowWeightY(0.25f);
-  cameraController_->SetBankRollMultiplier(0.0f);
+  cameraController_->SetFollowSmoothSpeed(
+      GameCameraController::kDefaultFollowSmoothSpeed);
+  cameraController_->SetFollowWeightX(
+      GameCameraController::kDefaultFollowWeightX);
+  cameraController_->SetFollowWeightY(
+      GameCameraController::kDefaultFollowWeightY);
+  cameraController_->SetBankRollMultiplier(
+      GameCameraController::kDefaultBankRollMultiplier);
 
   // 3. タイトル設定
   titleDirector_->SetTitleOrbitCamera(true);
@@ -2719,8 +2740,10 @@ void GameScene::ResetSettingsToDefault() {
 
   // 9.5 風ポストエフェクト設定
   windPostEffectEnabled_ = true;
-  windStartSpeed_ = 0.25f;
-  windMaxSpeed_ = 0.45f;
+  windStartSpeed_ = 0.45f;
+  windMaxSpeed_ = 0.85f;
+  windAnimSpeedMin_ = 1.0f;
+  windAnimSpeedMax_ = 3.2f;
   windLineDensity_ = 1.0f;
   windBlurDistortion_ = 1.0f;
 
@@ -3117,19 +3140,33 @@ void GameScene::UpdateWindPostEffect(float dt) {
     return;
   }
 
-  float targetRatio = 0.0f;
+  // エンジン側の固定速度タイマー加算を止め、スクロール速度に連動した自前タイマーで駆動する
+  windEffect->StopTimer();
 
-  // ゲームプレイ中 (Playing) かつ 風エフェクト有効時のみ速度に応じて発動
+  float targetRatio = 0.0f;
+  float animSpeedScale = windAnimSpeedMin_;
+
+  // ゲームプレイ中 (Playing) かつ 風エフェクト有効時のみ、十分に速度が出てから発動
   if (windPostEffectEnabled_ && (GetGameState() == GameState::Playing || GetGameState() == GameState::FirstPlaceCutIn)) {
     float curSpeed = stageSettings_->GetScrollSpeed();
     if (curSpeed > windStartSpeed_) {
       float speedRange = (std::max)(0.001f, windMaxSpeed_ - windStartSpeed_);
-      targetRatio = std::clamp((curSpeed - windStartSpeed_) / speedRange, 0.0f, 1.0f);
-    }
+      float rawProgress = (curSpeed - windStartSpeed_) / speedRange;
+      targetRatio = std::clamp(rawProgress, 0.0f, 1.0f);
 
-    // スライディング（ロール）中は疾走感アップ
-    if (player_->GetIsRolling()) {
-      targetRatio = (std::min)(1.0f, targetRatio + 0.15f);
+      // 速度が上がるほど集中線の動きを速くする（最大到達速度を超えても上限付きでさらに加速）
+      float speedProgress = std::clamp(rawProgress, 0.0f, 1.35f);
+      animSpeedScale = windAnimSpeedMin_ +
+                       (windAnimSpeedMax_ - windAnimSpeedMin_) * speedProgress;
+
+      // スライディング（ロール）中は疾走感・アニメーション速度をさらにアップ
+      if (player_->GetIsRolling()) {
+        targetRatio = (std::min)(1.0f, targetRatio + 0.15f);
+        animSpeedScale *= 1.15f;
+      }
+
+      // 60fps時のストロボ逆走を防ぐため倍率の上限を安全範囲に収める
+      animSpeedScale = (std::min)(animSpeedScale, 3.8f);
     }
   }
 
@@ -3140,8 +3177,15 @@ void GameScene::UpdateWindPostEffect(float dt) {
   // 0.001以下は完全な0に丸めて負荷をカット
   if (windPostEffectRatio_ < 0.001f) {
     windPostEffectRatio_ = 0.0f;
+  } else {
+    // 位相飛びを防ぐため、毎フレーム (dt * 速度倍率) で積分して時間を進める
+    windEffectTime_ += dt * animSpeedScale;
+    if (windEffectTime_ > 10000.0f) {
+      windEffectTime_ = std::fmod(windEffectTime_, 10000.0f);
+    }
   }
 
+  windEffect->SetTime(windEffectTime_);
   windEffect->SetRatio(windPostEffectRatio_);
   windEffect->SetValue1(windLineDensity_);
   windEffect->SetValue2(windBlurDistortion_);
