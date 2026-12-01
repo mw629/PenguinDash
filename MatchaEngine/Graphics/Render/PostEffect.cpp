@@ -291,6 +291,16 @@ void PostEffect::ImGuiWindow() {
       ImGui::BulletText("Color: Fog Color (フォグ色)");
     }
 
+    // Wind の追加案内
+    if (activeShaderName_ == "WindShader") {
+      ImGui::Separator();
+      ImGui::TextColored(ImVec4(0.5f, 0.9f, 1.0f, 1.0f), "[Wind Parameters]");
+      ImGui::BulletText("Ratio: Wind Overall Intensity (総合風強度: 0.0〜1.0)");
+      ImGui::BulletText("Value1: Line Density / Count (風の線の密度倍率: 1.0推奨)");
+      ImGui::BulletText("Value2: Radial Blur & Distortion (ブラー・歪み強度: 1.0推奨)");
+      ImGui::BulletText("Color: Wind Streak Tint (風・スピード線の色)");
+    }
+
     ImGui::TreePop();
   }
 

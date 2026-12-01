@@ -480,6 +480,7 @@ if %ERRORLEVEL% LSS 8 exit /b 0</Command>
     <None Include="Resources\Shader\PostEffect\Shatter.PS.hlsl" />
     <None Include="Resources\Shader\PostEffect\Smoothing.PS.hlsl" />
     <None Include="Resources\Shader\PostEffect\Vignetting.PS.hlsl" />
+    <None Include="Resources\Shader\PostEffect\Wind.PS.hlsl" />
     <None Include="Resources\Shader\SkinningShader\Skinning.CS.hlsl" />
     <None Include="Resources\Shader\SkinningShader\SkinningObject3d.CS.hlsl" />
     <None Include="Resources\Shader\SkinningShader\SkinningObject3d.hlsli" />

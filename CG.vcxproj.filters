@@ -1027,6 +1027,9 @@
     <None Include="Resources\Shader\PostEffect\Vignetting.PS.hlsl">
       <Filter>Resources\Shader\PostEffect</Filter>
     </None>
+    <None Include="Resources\Shader\PostEffect\Wind.PS.hlsl">
+      <Filter>Resources\Shader\PostEffect</Filter>
+    </None>
     <None Include="Resources\Shader\SkinningShader\Skinning.CS.hlsl">
       <Filter>Resources\Shader\SkinningShader</Filter>
     </None>

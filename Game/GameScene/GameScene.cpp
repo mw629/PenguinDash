@@ -489,6 +489,9 @@ void GameScene::Update() {
         cameraController_->GetCamera()->GetTransform().translate;
     skyBox_->SetTransform(skyboxTransform);
   }
+
+  // --- スピード・加速に応じた風ポストエフェクトの更新 ---
+  UpdateWindPostEffect(Engine::kDefaultDeltaTime * timeScale);
 }
 
 void GameScene::UpdateWorldEntities(float timeScale, float speedMultiplier) {
@@ -1467,6 +1470,16 @@ void GameScene::ImGui() {
         ImGui::Text("次回スポーンまで: %.1f m (%s)", remSpawnDist,
                     stageSettings_->GetIsSpawningPaused() ? "一時停止中"
                                                           : "進行中");
+
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.4f, 0.85f, 1.0f, 1.0f), "[風ポストエフェクト (高速疾走演出)]");
+        ImGui::Checkbox("風ポストエフェクト有効", &windPostEffectEnabled_);
+        ImGui::ProgressBar(windPostEffectRatio_, ImVec2(0.0f, 0.0f), "風の強度 (Ratio)");
+        ImGui::SliderFloat("風の発生開始速度", &windStartSpeed_, 0.15f, 0.60f, "%.3f");
+        ImGui::SliderFloat("風の最大到達速度", &windMaxSpeed_, 0.25f, 1.00f, "%.3f");
+        ImGui::SliderFloat("風ラインの密度", &windLineDensity_, 0.2f, 3.0f, "%.2f");
+        ImGui::SliderFloat("ブラー・歪み強度", &windBlurDistortion_, 0.0f, 3.0f, "%.2f");
+
         ImGui::TreePop();
       }
 
@@ -2119,6 +2132,13 @@ bool GameScene::SaveSettingsToJson(const std::string &fileName) {
       root["font"]["boldness"] = draw_->GetTextBaseBoldness();
     }
 
+    // 9.5 風ポストエフェクト設定
+    root["windEffect"]["enabled"] = windPostEffectEnabled_;
+    root["windEffect"]["startSpeed"] = windStartSpeed_;
+    root["windEffect"]["maxSpeed"] = windMaxSpeed_;
+    root["windEffect"]["density"] = windLineDensity_;
+    root["windEffect"]["blurDistortion"] = windBlurDistortion_;
+
     std::ofstream ofs(filePath);
     if (!ofs.is_open()) {
       settingsStatusMessage_ =
@@ -2565,6 +2585,21 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
         draw_->SetTextBaseBoldness(f["boldness"].get<float>());
     }
 
+    // 9.5 風ポストエフェクト設定
+    if (root.contains("windEffect")) {
+      const auto &we = root["windEffect"];
+      if (we.contains("enabled"))
+        windPostEffectEnabled_ = we["enabled"].get<bool>();
+      if (we.contains("startSpeed"))
+        windStartSpeed_ = we["startSpeed"].get<float>();
+      if (we.contains("maxSpeed"))
+        windMaxSpeed_ = we["maxSpeed"].get<float>();
+      if (we.contains("density"))
+        windLineDensity_ = we["density"].get<float>();
+      if (we.contains("blurDistortion"))
+        windBlurDistortion_ = we["blurDistortion"].get<float>();
+    }
+
     stageSettings_->UpdateSidePlanesTransform();
 
     settingsStatusMessage_ = "JSON設定を読み込みました: " + actualFileName;
@@ -2681,6 +2716,13 @@ void GameScene::ResetSettingsToDefault() {
   if (draw_) {
     draw_->SetTextBaseBoldness(0.070f);
   }
+
+  // 9.5 風ポストエフェクト設定
+  windPostEffectEnabled_ = true;
+  windStartSpeed_ = 0.25f;
+  windMaxSpeed_ = 0.45f;
+  windLineDensity_ = 1.0f;
+  windBlurDistortion_ = 1.0f;
 
   stageSettings_->UpdateSidePlanesTransform();
 
@@ -3067,4 +3109,40 @@ void GameScene::CloseSettings() {
     currentGameState_->ClosePauseSettings();
   }
   SoundManager::GetInstance()->PlaySE(SoundManager::SE::Land);
+}
+
+void GameScene::UpdateWindPostEffect(float dt) {
+  PostEffect *windEffect = PostEffect::GetEffectByShader("WindShader");
+  if (!windEffect) {
+    return;
+  }
+
+  float targetRatio = 0.0f;
+
+  // ゲームプレイ中 (Playing) かつ 風エフェクト有効時のみ速度に応じて発動
+  if (windPostEffectEnabled_ && (GetGameState() == GameState::Playing || GetGameState() == GameState::FirstPlaceCutIn)) {
+    float curSpeed = stageSettings_->GetScrollSpeed();
+    if (curSpeed > windStartSpeed_) {
+      float speedRange = (std::max)(0.001f, windMaxSpeed_ - windStartSpeed_);
+      targetRatio = std::clamp((curSpeed - windStartSpeed_) / speedRange, 0.0f, 1.0f);
+    }
+
+    // スライディング（ロール）中は疾走感アップ
+    if (player_->GetIsRolling()) {
+      targetRatio = (std::min)(1.0f, targetRatio + 0.15f);
+    }
+  }
+
+  // スムーズな補間（急激な変化を防ぎ、自然にフェードイン・フェードアウト）
+  float lerpSpeed = (targetRatio > windPostEffectRatio_) ? 5.0f : 8.0f;
+  windPostEffectRatio_ = std::lerp(windPostEffectRatio_, targetRatio, std::clamp(dt * lerpSpeed, 0.0f, 1.0f));
+
+  // 0.001以下は完全な0に丸めて負荷をカット
+  if (windPostEffectRatio_ < 0.001f) {
+    windPostEffectRatio_ = 0.0f;
+  }
+
+  windEffect->SetRatio(windPostEffectRatio_);
+  windEffect->SetValue1(windLineDensity_);
+  windEffect->SetValue2(windBlurDistortion_);
 }

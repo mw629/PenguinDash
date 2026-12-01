@@ -225,6 +225,22 @@ void Engine::Setting() {
   fogEffect->SetValue2(kDefaultFogStartDistance);               // 開始距離 (プレイヤーの手前をクリアに)
   fogEffect->SetRatio(kDefaultFogHeightRatio);                  // 高さフォグの影響度
   postEffects_.push_back(std::move(fogEffect));
+
+  // 3段目: 風・疾走ポストエフェクト (WindShader)
+  constexpr float kDefaultWindLineDensity = 1.0f;
+  constexpr float kDefaultWindBlurStrength = 1.0f;
+  constexpr float kDefaultWindR = 0.92f;
+  constexpr float kDefaultWindG = 0.96f;
+  constexpr float kDefaultWindB = 1.0f;
+
+  auto windEffect = std::make_unique<PostEffect>();
+  windEffect->Initialize();
+  windEffect->SetActivePostEffect("WindShader");
+  windEffect->SetRatio(0.0f); // 初期は0（高速移動時に動的に制御）
+  windEffect->SetValue1(kDefaultWindLineDensity);
+  windEffect->SetValue2(kDefaultWindBlurStrength);
+  windEffect->SetColor(kDefaultWindR, kDefaultWindG, kDefaultWindB);
+  postEffects_.push_back(std::move(windEffect));
 }
 
 void Engine::PostDraw(const std::function<void()> &drawUI) {
@@ -241,6 +257,10 @@ void Engine::PostDraw(const std::function<void()> &drawUI) {
   for (auto &effect : postEffects_) {
     if (effect->IsNormalEffect())
       continue; // Normal (CopyShader) はスキップ
+
+    // 風エフェクトで強度がゼロの場合は描画パスをスキップ
+    if (effect->GetActiveShaderName() == "WindShader" && effect->GetRatio() <= 0.001f)
+      continue;
 
     renderTextures[nextRT]->TransitionToRenderTarget(command->GetCommandList());
     // renderTextures[nextRT]->Clear(command->GetCommandList()); // No need to

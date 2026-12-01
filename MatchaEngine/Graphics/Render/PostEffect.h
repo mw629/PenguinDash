@@ -195,6 +195,16 @@ public:
     }
   }
 
+  // シェーダー名で登録済みPostEffectインスタンスを検索（最初に見つかったものを返す）
+  static PostEffect *GetEffectByShader(const std::string &shaderName) {
+    for (auto *pe : s_instances) {
+      if (pe && pe->GetActiveShaderName() == shaderName) {
+        return pe;
+      }
+    }
+    return nullptr;
+  }
+
   // アクティブなシェーダー名取得
   std::string GetActiveShaderName() const { return activeShaderName_; }
 

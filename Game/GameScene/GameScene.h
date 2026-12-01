@@ -136,6 +136,19 @@ private:
   /// </summary>
   void DrawActionGuideLines(class Draw &draw);
 
+  // 風ポストエフェクト設定・制御
+  float windPostEffectRatio_ = 0.0f;
+  float windStartSpeed_ = 0.25f; // 風が出始めるスクロール速度
+  float windMaxSpeed_ = 0.45f;   // 風が最大になるスクロール速度
+  float windLineDensity_ = 1.0f;
+  float windBlurDistortion_ = 1.0f;
+  bool windPostEffectEnabled_ = true;
+
+  /// <summary>
+  /// 速度に応じた風ポストエフェクト（スピード線・ラジアルブラー）の更新
+  /// </summary>
+  void UpdateWindPostEffect(float dt);
+
   // ジャンプ・しゃがみタイミングガイド線設定
   bool showActionGuideLines_ = true;
   float guideLineHeight_ = 2.18f;
