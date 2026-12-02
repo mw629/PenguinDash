@@ -340,12 +340,53 @@ private:
   /// </summary>
   void DrawBadgeFPV(Draw &draw);
 
-  // 氷HPバー用スプライトリソース
+  // UIテクスチャ描画ヘルパー（9スライス・仕切り線・ゲージ）
+  void DrawIcePanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                    float alpha = 1.0f, float borderPx = 30.0f) const;
+  void DrawGoldPanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                     float alpha = 1.0f, float borderPx = 34.0f) const;
+  void DrawAlertPanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                      float alpha = 1.0f, float borderPx = 26.0f) const;
+  void DrawPinkPanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                     float alpha = 1.0f, float borderPx = 22.0f) const;
+  void DrawVictoryPanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                        float alpha = 1.0f, float borderPx = 26.0f) const;
+  void DrawTintedCard(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                      const Vector4 &frameColor, float bgAlpha = 1.0f,
+                      float borderPx = 14.0f) const;
+  void DrawButtonFrame(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                       bool selected, float alpha = 1.0f) const;
+  void DrawControlsBarFrame(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                            float alpha = 1.0f) const;
+  void DrawBadgeFrame(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                      const Vector4 &tint = {1.0f, 1.0f, 1.0f, 1.0f}) const;
+  void DrawTintedBadge(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                       const Vector4 &bgTint, const Vector4 &frameTint) const;
+  void DrawDivider(Draw &draw, const Vector2 &pos, float width,
+                   const Vector4 &tint = {0.55f, 0.90f, 1.0f, 0.90f},
+                   float height = 14.0f) const;
+  void DrawGauge(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                 float fillRatio, const Vector4 &fillColor,
+                 float alpha = 1.0f) const;
+
+  // UIテクスチャハンドル
   int hpBarFrameTexture_ = -1;
   int hpBarFillTexture_ = -1;
-  std::unique_ptr<Sprite> hpBarFrameSprite_;
-  std::unique_ptr<Sprite> hpBarFillSprite_;
-  bool isSpritesInitialized_ = false;
+  int texPanelIce_ = -1;
+  int texPanelGold_ = -1;
+  int texPanelAlert_ = -1;
+  int texPanelPink_ = -1;
+  int texPanelVictory_ = -1;
+  int texCardBg_ = -1;
+  int texCardFrameWhite_ = -1;
+  int texButtonNormal_ = -1;
+  int texButtonSelected_ = -1;
+  int texControlsBar_ = -1;
+  int texBadge_ = -1;
+  int texBadgeFrameWhite_ = -1;
+  int texDivider_ = -1;
+  int texGaugeTrack_ = -1;
+  int texGaugeFill_ = -1;
 
   // ボスHPバーのアニメーション演出用
   int lastKnownBossHp_ = -1;

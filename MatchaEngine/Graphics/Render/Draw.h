@@ -1,4 +1,4 @@
-﻿#pragma once  
+#pragma once  
 #include "../Core/VariableTypes.h"  
 #include "Math/Calculation.h"  
 #include "PSO/GraphicsPipelineState.h"
@@ -176,6 +176,29 @@ public:
 	/// 2D矩形塗りつぶし描画（半透明背景パネル等）
 	/// </summary>
 	void DrawFillRect(const Vector2& pos, const Vector2& size, const Vector4& color = { 0.0f, 0.0f, 0.0f, 0.7f });
+
+	/// <summary>
+	/// 2Dテクスチャ矩形描画（UI枠・ゲージ・アイコン等）
+	/// </summary>
+	void DrawTexture2D(int textureHandle, const Vector2& pos, const Vector2& size,
+		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f },
+		const Vector2& uvMin = { 0.0f, 0.0f },
+		const Vector2& uvMax = { 1.0f, 1.0f });
+
+	/// <summary>
+	/// 9スライス2Dテクスチャ描画（角の歪みなく任意サイズに伸縮するUI枠用・均一ボーダー）
+	/// </summary>
+	void DrawNineSlice(int textureHandle, const Vector2& pos, const Vector2& size,
+		float borderScreen, float uvBorder,
+		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f });
+
+	/// <summary>
+	/// 9スライス2Dテクスチャ描画（各辺個別のボーダー指定）
+	/// </summary>
+	void DrawNineSlice(int textureHandle, const Vector2& pos, const Vector2& size,
+		float borderLeft, float borderTop, float borderRight, float borderBottom,
+		float uvBorderLeft, float uvBorderTop, float uvBorderRight, float uvBorderBottom,
+		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f });
 
 private:
 	void SetCBV(ShaderName shader, BlendMode blend, const std::string& name, D3D12_GPU_VIRTUAL_ADDRESS address);

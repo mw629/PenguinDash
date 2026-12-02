@@ -353,6 +353,7 @@ void TextRenderer::DrawString(ID3D12GraphicsCommandList* commandList,
     cbPtr->boldness = baseBoldness_ + boldness;
     cbPtr->texSize = atlas_->GetAtlasSize();
     cbPtr->pxRange = atlas_->GetPxRange();
+    cbPtr->renderMode = 0.0f;
 
     // 6. パイプライン状態とルートシグネチャの設定
     ShaderName shader = MSDFShader;
@@ -480,6 +481,7 @@ void TextRenderer::DrawFillRect(ID3D12GraphicsCommandList* commandList,
     cbPtr->boldness = 0.0f;
     cbPtr->texSize = atlas_->GetAtlasSize();
     cbPtr->pxRange = atlas_->GetPxRange();
+    cbPtr->renderMode = 0.0f;
 
     ShaderName shader = MSDFShader;
     BlendMode blend = BlendMode::kBlendModeNormal;
@@ -508,6 +510,198 @@ void TextRenderer::DrawFillRect(ID3D12GraphicsCommandList* commandList,
 
     currentVertexOffset_[f] += 4;
     currentIndexOffset_[f] += 6;
+    currentDrawCall_[f]++;
+}
+
+void TextRenderer::DrawTexturedRect(ID3D12GraphicsCommandList* commandList,
+                                    D3D12_GPU_DESCRIPTOR_HANDLE srvHandle,
+                                    const Vector2& pos,
+                                    const Vector2& size,
+                                    const Vector4& color,
+                                    const Vector2& uvMin,
+                                    const Vector2& uvMax) {
+    if (!commandList || srvHandle.ptr == 0 || size.x <= 0.0f || size.y <= 0.0f) return;
+
+    size_t f = currentFrameIndex_;
+    if (currentVertexOffset_[f] + 4 > kMaxVerticesPerFrame ||
+        currentIndexOffset_[f] + 6 > kMaxIndicesPerFrame ||
+        currentDrawCall_[f] >= kMaxDrawCallsPerFrame) {
+        currentVertexOffset_[f] = 0;
+        currentIndexOffset_[f] = 0;
+        currentDrawCall_[f] = 0;
+    }
+
+    float x0 = pos.x;
+    float y0 = pos.y;
+    float x1 = pos.x + size.x;
+    float y1 = pos.y + size.y;
+
+    size_t vOffset = currentVertexOffset_[f];
+    size_t iOffset = currentIndexOffset_[f];
+    size_t drawIdx = currentDrawCall_[f];
+
+    TextVertex* vDest = mappedVertices_[f] + vOffset;
+    vDest[0] = { { x0, y0, 0.0f, 1.0f }, { uvMin.x, uvMin.y }, color };
+    vDest[1] = { { x1, y0, 0.0f, 1.0f }, { uvMax.x, uvMin.y }, color };
+    vDest[2] = { { x0, y1, 0.0f, 1.0f }, { uvMin.x, uvMax.y }, color };
+    vDest[3] = { { x1, y1, 0.0f, 1.0f }, { uvMax.x, uvMax.y }, color };
+
+    uint32_t* iDest = mappedIndices_[f] + iOffset;
+    iDest[0] = 0; iDest[1] = 1; iDest[2] = 2;
+    iDest[3] = 1; iDest[4] = 3; iDest[5] = 2;
+
+    size_t cbOffset = drawIdx * kConstantBufferAlignment;
+    auto* cbPtr = reinterpret_cast<TextParamsConstantBuffer*>(mappedConstantBuffers_[f] + cbOffset);
+    cbPtr->wvp = Calculate2DProjectionMatrix();
+    cbPtr->outlineColor = { 0.0f, 0.0f, 0.0f, 0.0f };
+    cbPtr->outlineWidth = 0.0f;
+    cbPtr->boldness = 0.0f;
+    cbPtr->texSize = { 1.0f, 1.0f };
+    cbPtr->pxRange = 1.0f;
+    cbPtr->renderMode = 1.0f;
+
+    ShaderName shader = MSDFShader;
+    BlendMode blend = BlendMode::kBlendModeNormal;
+    CullMode cull = CullMode::kCullModeNone;
+
+    auto* pso = pipelineState_->GetGraphicsPipelineState(shader, blend, cull);
+    auto* rootSig = pipelineState_->GetRootSignature(shader, blend);
+    if (!pso || !rootSig) return;
+
+    commandList->SetPipelineState(pso);
+    commandList->SetGraphicsRootSignature(rootSig->GetRootSignature());
+    commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    commandList->IASetVertexBuffers(0, 1, &vertexBufferViews_[f]);
+    commandList->IASetIndexBuffer(&indexBufferViews_[f]);
+
+    UINT cbParamIndex = pipelineState_->GetRootParameterIndex(shader, blend, "gTextParams");
+    if (cbParamIndex != static_cast<UINT>(-1)) {
+        commandList->SetGraphicsRootConstantBufferView(cbParamIndex, constantBuffers_[f]->GetGPUVirtualAddress() + cbOffset);
+    }
+    UINT texParamIndex = pipelineState_->GetRootParameterIndex(shader, blend, "gMSDFTexture");
+    if (texParamIndex != static_cast<UINT>(-1)) {
+        commandList->SetGraphicsRootDescriptorTable(texParamIndex, srvHandle);
+    }
+
+    commandList->DrawIndexedInstanced(6, 1, static_cast<UINT>(iOffset), static_cast<INT>(vOffset), 0);
+
+    currentVertexOffset_[f] += 4;
+    currentIndexOffset_[f] += 6;
+    currentDrawCall_[f]++;
+}
+
+void TextRenderer::DrawNineSlice(ID3D12GraphicsCommandList* commandList,
+                                 D3D12_GPU_DESCRIPTOR_HANDLE srvHandle,
+                                 const Vector2& pos,
+                                 const Vector2& size,
+                                 float borderLeft, float borderTop,
+                                 float borderRight, float borderBottom,
+                                 float uvBorderLeft, float uvBorderTop,
+                                 float uvBorderRight, float uvBorderBottom,
+                                 const Vector4& color) {
+    if (!commandList || srvHandle.ptr == 0 || size.x <= 0.0f || size.y <= 0.0f) return;
+
+    size_t f = currentFrameIndex_;
+    if (currentVertexOffset_[f] + 16 > kMaxVerticesPerFrame ||
+        currentIndexOffset_[f] + 54 > kMaxIndicesPerFrame ||
+        currentDrawCall_[f] >= kMaxDrawCallsPerFrame) {
+        currentVertexOffset_[f] = 0;
+        currentIndexOffset_[f] = 0;
+        currentDrawCall_[f] = 0;
+    }
+
+    float bl = (std::max)(0.0f, borderLeft);
+    float br = (std::max)(0.0f, borderRight);
+    if (bl + br > size.x && (bl + br) > 0.0001f) {
+        float s = size.x / (bl + br);
+        bl *= s;
+        br *= s;
+    }
+    float bt = (std::max)(0.0f, borderTop);
+    float bb = (std::max)(0.0f, borderBottom);
+    if (bt + bb > size.y && (bt + bb) > 0.0001f) {
+        float s = size.y / (bt + bb);
+        bt *= s;
+        bb *= s;
+    }
+
+    const float xs[4] = { pos.x, pos.x + bl, pos.x + size.x - br, pos.x + size.x };
+    const float ys[4] = { pos.y, pos.y + bt, pos.y + size.y - bb, pos.y + size.y };
+
+    constexpr float kEdgeInset = 0.002f;
+    const float uL = std::clamp(uvBorderLeft, kEdgeInset, 0.49f);
+    const float uR = std::clamp(1.0f - uvBorderRight, 0.51f, 1.0f - kEdgeInset);
+    const float vT = std::clamp(uvBorderTop, kEdgeInset, 0.49f);
+    const float vB = std::clamp(1.0f - uvBorderBottom, 0.51f, 1.0f - kEdgeInset);
+
+    const float us[4] = { kEdgeInset, uL, uR, 1.0f - kEdgeInset };
+    const float vs[4] = { kEdgeInset, vT, vB, 1.0f - kEdgeInset };
+
+    size_t vOffset = currentVertexOffset_[f];
+    size_t iOffset = currentIndexOffset_[f];
+    size_t drawIdx = currentDrawCall_[f];
+
+    TextVertex* vDest = mappedVertices_[f] + vOffset;
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+            vDest[r * 4 + c] = { { xs[c], ys[r], 0.0f, 1.0f }, { us[c], vs[r] }, color };
+        }
+    }
+
+    uint32_t* iDest = mappedIndices_[f] + iOffset;
+    size_t idxPos = 0;
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            uint32_t i00 = static_cast<uint32_t>(r * 4 + c);
+            uint32_t i10 = static_cast<uint32_t>(r * 4 + c + 1);
+            uint32_t i01 = static_cast<uint32_t>((r + 1) * 4 + c);
+            uint32_t i11 = static_cast<uint32_t>((r + 1) * 4 + c + 1);
+            iDest[idxPos++] = i00;
+            iDest[idxPos++] = i10;
+            iDest[idxPos++] = i01;
+            iDest[idxPos++] = i10;
+            iDest[idxPos++] = i11;
+            iDest[idxPos++] = i01;
+        }
+    }
+
+    size_t cbOffset = drawIdx * kConstantBufferAlignment;
+    auto* cbPtr = reinterpret_cast<TextParamsConstantBuffer*>(mappedConstantBuffers_[f] + cbOffset);
+    cbPtr->wvp = Calculate2DProjectionMatrix();
+    cbPtr->outlineColor = { 0.0f, 0.0f, 0.0f, 0.0f };
+    cbPtr->outlineWidth = 0.0f;
+    cbPtr->boldness = 0.0f;
+    cbPtr->texSize = { 1.0f, 1.0f };
+    cbPtr->pxRange = 1.0f;
+    cbPtr->renderMode = 1.0f;
+
+    ShaderName shader = MSDFShader;
+    BlendMode blend = BlendMode::kBlendModeNormal;
+    CullMode cull = CullMode::kCullModeNone;
+
+    auto* pso = pipelineState_->GetGraphicsPipelineState(shader, blend, cull);
+    auto* rootSig = pipelineState_->GetRootSignature(shader, blend);
+    if (!pso || !rootSig) return;
+
+    commandList->SetPipelineState(pso);
+    commandList->SetGraphicsRootSignature(rootSig->GetRootSignature());
+    commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    commandList->IASetVertexBuffers(0, 1, &vertexBufferViews_[f]);
+    commandList->IASetIndexBuffer(&indexBufferViews_[f]);
+
+    UINT cbParamIndex = pipelineState_->GetRootParameterIndex(shader, blend, "gTextParams");
+    if (cbParamIndex != static_cast<UINT>(-1)) {
+        commandList->SetGraphicsRootConstantBufferView(cbParamIndex, constantBuffers_[f]->GetGPUVirtualAddress() + cbOffset);
+    }
+    UINT texParamIndex = pipelineState_->GetRootParameterIndex(shader, blend, "gMSDFTexture");
+    if (texParamIndex != static_cast<UINT>(-1)) {
+        commandList->SetGraphicsRootDescriptorTable(texParamIndex, srvHandle);
+    }
+
+    commandList->DrawIndexedInstanced(54, 1, static_cast<UINT>(iOffset), static_cast<INT>(vOffset), 0);
+
+    currentVertexOffset_[f] += 16;
+    currentIndexOffset_[f] += 54;
     currentDrawCall_[f]++;
 }
 

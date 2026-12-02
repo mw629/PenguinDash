@@ -18,6 +18,18 @@ PixelShaderOutput main(VertexShaderOutput input)
 {
     PixelShaderOutput output;
 
+    // RGBAテクスチャUI描画モード (renderMode > 0.5)
+    if (gTextParams.renderMode > 0.5f)
+    {
+        float32_t4 texColor = gMSDFTexture.Sample(gSampler, input.texcoord);
+        output.color = texColor * input.color;
+        if (output.color.a <= 0.001f)
+        {
+            discard;
+        }
+        return output;
+    }
+
     // MSDFテクスチャからRGB(符号付き距離)をサンプリング
     float32_t4 msd = gMSDFTexture.Sample(gSampler, input.texcoord);
     float32_t sd = median(msd.r, msd.g, msd.b);

@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <Engine.h>
 #include <GameObjects/Object/2d/Sprite.h>
 #include <Math/Calculation.h>
@@ -70,6 +70,7 @@ private:
   // カウントダウン用ペンギンスプライト (0: 3, 1: 2, 2: 1, 3: GO!)
   std::array<std::unique_ptr<Sprite>, 4> countSprites_;
   std::array<int, 4> countTextureHandles_{-1, -1, -1, -1};
+  int shadowTextureHandle_ = -1;
 
   // オービットカメラ
   bool isTitleOrbitCamera_ = true;

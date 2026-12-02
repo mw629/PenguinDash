@@ -1,4 +1,4 @@
-﻿#include "TitleDirector.h"
+#include "TitleDirector.h"
 #include "../Camera/GameCameraController.h"
 #include "ScoreManager.h"
 #include "SoundManager.h"
@@ -40,6 +40,9 @@ void TitleDirector::Initialize(Texture *texture) {
     countSprites_[i]->Initialize(data, countTextureHandles_[i]);
     countSprites_[i]->GetMaterial()->SetColor(kDefaultSpriteColor);
   }
+
+  shadowTextureHandle_ =
+      texture->CreateTexture("Resources/Texture/UI/ui_shadow_oval.png");
 }
 
 void TitleDirector::Reset() {
@@ -429,14 +432,15 @@ void TitleDirector::DrawCountdown(Draw &draw) {
     }
   }
 
-  // 4. ペンギンの足元にドロップシャドウ（影）
-  float shadowWidth = 140.0f * (1.0f + jumpY * 0.004f);
-  float shadowAlpha = std::clamp(0.45f + jumpY * 0.004f, 0.15f, 0.45f);
-  if (shadowWidth > 40.0f) {
-    draw.DrawFillRect(
-        Vector2(basePos.x - shadowWidth * 0.5f, basePos.y + 130.0f),
-        Vector2(shadowWidth, 14.0f),
-        Vector4(0.01f, 0.02f, 0.05f, shadowAlpha));
+  // 4. ペンギンの足元にドロップシャドウ（楕円ソフト影テクスチャ）
+  float shadowWidth = 150.0f * (1.0f + jumpY * 0.004f);
+  float shadowAlpha = std::clamp(0.55f + jumpY * 0.004f, 0.18f, 0.55f);
+  if (shadowWidth > 40.0f && shadowTextureHandle_ >= 0) {
+    draw.DrawTexture2D(
+        shadowTextureHandle_,
+        Vector2(basePos.x - shadowWidth * 0.5f, basePos.y + 124.0f),
+        Vector2(shadowWidth, 26.0f),
+        Vector4(1.0f, 1.0f, 1.0f, shadowAlpha));
   }
 
   // 5. ペンギンスプライトの描画 (3, 2, 1, GO! それぞれの画像)

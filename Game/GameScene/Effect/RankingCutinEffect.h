@@ -65,6 +65,8 @@ private:
   std::unique_ptr<Sprite> accentLineSprite_;
   std::unique_ptr<Sprite> eyeGlintSprite_;
   int whiteTextureHandle_ = -1;
+  int cutinBannerTextureHandle_ = -1;
+  int cutinCardFrameTextureHandle_ = -1;
 
   // シャード・紙吹雪パーティクル
   std::vector<ShardParticle> shards_;

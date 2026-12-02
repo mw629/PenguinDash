@@ -142,4 +142,8 @@ private:
   std::vector<std::unique_ptr<Achievement>> achievements_;
   std::deque<AchievementNotification> notifications_;
   float totalScoreEarned_ = 0.0f;
+
+  // 実績解除通知UIテクスチャ
+  int toastBgTexture_ = -1;
+  int toastFrameTexture_ = -1;
 };

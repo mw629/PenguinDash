@@ -23,7 +23,8 @@ struct TextParamsConstantBuffer {
     float boldness = 0.0f;      // 0.0fで標準太さ、正で太く、負で細く (4 bytes)
     Vector2 texSize = { 2048.0f, 2048.0f }; // アトラス解像度 (8 bytes)
     float pxRange = 4.0f;       // MSDFピクセル範囲 (4 bytes)
-    float pad[3] = { 0.0f, 0.0f, 0.0f };   // 16バイト境界パディング (12 bytes)
+    float renderMode = 0.0f;    // 0.0f: MSDF/単色矩形, 1.0f: RGBAテクスチャUI (4 bytes)
+    float pad[2] = { 0.0f, 0.0f };   // 16バイト境界パディング (8 bytes)
 };
 static_assert(sizeof(TextParamsConstantBuffer) == 112, "TextParamsConstantBuffer size mismatch with HLSL TextParams");
 
@@ -137,6 +138,26 @@ public:
                       const Vector2& size,
                       const Vector4& color);
 
+    // 2Dテクスチャ矩形（UIパネル・バー・アイコン用）の描画
+    void DrawTexturedRect(ID3D12GraphicsCommandList* commandList,
+                          D3D12_GPU_DESCRIPTOR_HANDLE srvHandle,
+                          const Vector2& pos,
+                          const Vector2& size,
+                          const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f },
+                          const Vector2& uvMin = { 0.0f, 0.0f },
+                          const Vector2& uvMax = { 1.0f, 1.0f });
+
+    // 9スライス2Dテクスチャ（角を歪ませずに伸縮するUI枠用）の描画
+    void DrawNineSlice(ID3D12GraphicsCommandList* commandList,
+                       D3D12_GPU_DESCRIPTOR_HANDLE srvHandle,
+                       const Vector2& pos,
+                       const Vector2& size,
+                       float borderLeft, float borderTop,
+                       float borderRight, float borderBottom,
+                       float uvBorderLeft, float uvBorderTop,
+                       float uvBorderRight, float uvBorderBottom,
+                       const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f });
+
     // 文字列の描画サイズ計測 (幅, 高さ)
     Vector2 MeasureString(const std::string& text, float fontSize = 32.0f);
     Vector2 MeasureString(const std::wstring& text, float fontSize = 32.0f);
@@ -154,7 +175,7 @@ private:
     static constexpr size_t kFrameCount = 2;
     static constexpr size_t kMaxVerticesPerFrame = 65536;
     static constexpr size_t kMaxIndicesPerFrame = 98304;
-    static constexpr size_t kMaxDrawCallsPerFrame = 256;
+    static constexpr size_t kMaxDrawCallsPerFrame = 1024;
     static constexpr size_t kConstantBufferAlignment = 256;
 
     ID3D12Device* device_ = nullptr;

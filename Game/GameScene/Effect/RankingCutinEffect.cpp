@@ -59,9 +59,13 @@ void RankingCutinEffect::Initialize(Texture *texture) {
     doubleTextureHandle_ = scoreTextureHandle_;
   }
 
-  // 単色スプライト用の共通白テクスチャ
+  // 単色スプライト用の共通白テクスチャ & カットインバナーUIテクスチャ
   whiteTextureHandle_ =
       texture->CreateTexture("Resources/Texture/white64x64.png");
+  cutinBannerTextureHandle_ =
+      texture->CreateTexture("Resources/Texture/UI/ui_cutin_banner.png");
+  cutinCardFrameTextureHandle_ =
+      texture->CreateTexture("Resources/Texture/UI/ui_card_frame_white.png");
 
   // メインカットインスプライトの共通データ
   cutinSpriteData_.transform.scale = {1.0f, 1.0f, 1.0f};
@@ -489,8 +493,25 @@ void RankingCutinEffect::Render(Draw &draw) {
     draw.DrawSprite(eyeGlintSprite_.get());
   }
 
-  // 7. スラントタイポグラフィ（斜めバナー＆文字演出）
+  // 7. スラントタイポグラフィ（クリスタルバナー＆文字演出）
   if (state_ == State::BannerHold || state_ == State::FlashAndSlash) {
+    auto drawCutinPlate = [&](const Vector2 &pos, const Vector2 &size,
+                              const Vector4 &tint, const Vector4 &accentTint) {
+      if (cutinBannerTextureHandle_ >= 0) {
+        draw.DrawNineSlice(cutinBannerTextureHandle_,
+                           Vector2(pos.x - 4.0f, pos.y - 4.0f),
+                           Vector2(size.x + 8.0f, size.y + 8.0f),
+                           24.0f, 20.0f, 24.0f, 20.0f,
+                           0.09375f, 0.25f, 0.09375f, 0.25f, tint);
+      }
+      if (cutinCardFrameTextureHandle_ >= 0) {
+        draw.DrawNineSlice(cutinCardFrameTextureHandle_,
+                           Vector2(pos.x - 2.0f, pos.y - 2.0f),
+                           Vector2(size.x + 4.0f, size.y + 4.0f),
+                           14.0f, 0.125f, accentTint);
+      }
+    };
+
     if (currentType_ == CutinType::Score) {
       // --- スコア用バナー演出（左から右へのカットインに合わせ左上メイン・右下サブ） ---
       Vector2 tagPos(45.0f, 52.0f);
@@ -498,24 +519,18 @@ void RankingCutinEffect::Render(Draw &draw) {
       Vector2 botPos(720.0f, 592.0f);
       Vector2 botSize(510.0f, 64.0f);
 
-      draw.DrawFillRect(Vector2(tagPos.x + 6.0f, tagPos.y + 6.0f), tagSize,
-                        Vector4(0.0f, 0.0f, 0.0f, 0.85f));
-      draw.DrawFillRect(Vector2(botPos.x + 5.0f, botPos.y + 5.0f), botSize,
-                        Vector4(0.0f, 0.0f, 0.0f, 0.85f));
-
-      draw.DrawFillRect(tagPos, tagSize, Vector4(1.0f, 0.72f, 0.12f, 0.98f));
-      draw.DrawFillRect(Vector2(tagPos.x, tagPos.y + tagSize.y - 6.0f),
-                        Vector2(tagSize.x, 6.0f),
-                        Vector4(0.95f, 0.22f, 0.25f, 1.0f));
+      drawCutinPlate(tagPos, tagSize,
+                     Vector4(1.0f, 0.74f, 0.14f, 0.98f),
+                     Vector4(0.98f, 0.28f, 0.28f, 0.95f));
 
       draw.DrawMSDFString("★ スコア最高記録更新!! ★",
                           Vector2(tagPos.x + 22.0f, tagPos.y + 15.0f), 36.0f,
                           Vector4(1.0f, 1.0f, 1.0f, 1.0f), true,
                           Vector4(0.12f, 0.14f, 0.22f, 1.0f), 0.18f, 0.14f);
 
-      draw.DrawFillRect(botPos, botSize, Vector4(0.10f, 0.12f, 0.20f, 0.98f));
-      draw.DrawFillRect(botPos, Vector2(8.0f, botSize.y),
-                        Vector4(1.0f, 0.72f, 0.12f, 1.0f));
+      drawCutinPlate(botPos, botSize,
+                     Vector4(0.12f, 0.15f, 0.26f, 0.98f),
+                     Vector4(1.0f, 0.76f, 0.18f, 0.98f));
 
       draw.DrawMSDFString("HIGH SCORE No.1 // スコア第1位",
                           Vector2(botPos.x + 22.0f, botPos.y + 16.0f), 28.0f,
@@ -534,25 +549,18 @@ void RankingCutinEffect::Render(Draw &draw) {
       Vector2 botPos(45.0f, 592.0f);
       Vector2 botSize(520.0f, 64.0f);
 
-      draw.DrawFillRect(Vector2(tagPos.x + 6.0f, tagPos.y + 6.0f), tagSize,
-                        Vector4(0.0f, 0.0f, 0.0f, 0.85f));
-      draw.DrawFillRect(Vector2(botPos.x + 5.0f, botPos.y + 5.0f), botSize,
-                        Vector4(0.0f, 0.0f, 0.0f, 0.85f));
-
-      draw.DrawFillRect(tagPos, tagSize, Vector4(0.15f, 0.70f, 0.98f, 0.98f));
-      draw.DrawFillRect(Vector2(tagPos.x, tagPos.y + tagSize.y - 6.0f),
-                        Vector2(tagSize.x, 6.0f),
-                        Vector4(0.25f, 0.98f, 0.70f, 1.0f));
+      drawCutinPlate(tagPos, tagSize,
+                     Vector4(0.18f, 0.74f, 1.0f, 0.98f),
+                     Vector4(0.32f, 1.0f, 0.78f, 0.98f));
 
       draw.DrawMSDFString("★ 走行距離 最高記録更新!! ★",
                           Vector2(tagPos.x + 18.0f, tagPos.y + 15.0f), 34.0f,
                           Vector4(1.0f, 1.0f, 1.0f, 1.0f), true,
                           Vector4(0.05f, 0.20f, 0.35f, 1.0f), 0.18f, 0.14f);
 
-      draw.DrawFillRect(botPos, botSize, Vector4(0.06f, 0.14f, 0.22f, 0.98f));
-      draw.DrawFillRect(Vector2(botPos.x + botSize.x - 8.0f, botPos.y),
-                        Vector2(8.0f, botSize.y),
-                        Vector4(0.20f, 0.90f, 0.70f, 1.0f));
+      drawCutinPlate(botPos, botSize,
+                     Vector4(0.08f, 0.18f, 0.28f, 0.98f),
+                     Vector4(0.24f, 0.92f, 0.76f, 0.98f));
 
       draw.DrawMSDFString("MAX DISTANCE No.1 // 走行距離第1位",
                           Vector2(botPos.x + 20.0f, botPos.y + 16.0f), 26.0f,
@@ -571,27 +579,18 @@ void RankingCutinEffect::Render(Draw &draw) {
       Vector2 botPos(290.0f, 594.0f);
       Vector2 botSize(700.0f, 64.0f);
 
-      draw.DrawFillRect(Vector2(tagPos.x + 6.0f, tagPos.y + 6.0f), tagSize,
-                        Vector4(0.0f, 0.0f, 0.0f, 0.85f));
-      draw.DrawFillRect(Vector2(botPos.x + 5.0f, botPos.y + 5.0f), botSize,
-                        Vector4(0.0f, 0.0f, 0.0f, 0.85f));
-
-      draw.DrawFillRect(tagPos, tagSize, Vector4(1.0f, 0.80f, 0.15f, 0.98f));
-      draw.DrawFillRect(Vector2(tagPos.x, tagPos.y + tagSize.y - 6.0f),
-                        Vector2(tagSize.x, 6.0f),
-                        Vector4(1.0f, 0.30f, 0.75f, 1.0f));
+      drawCutinPlate(tagPos, tagSize,
+                     Vector4(1.0f, 0.82f, 0.18f, 0.98f),
+                     Vector4(1.0f, 0.34f, 0.78f, 0.98f));
 
       draw.DrawMSDFString("★ スコア＆走行距離 両方最高記録更新!! ★",
                           Vector2(tagPos.x + 22.0f, tagPos.y + 16.0f), 32.0f,
                           Vector4(1.0f, 1.0f, 1.0f, 1.0f), true,
                           Vector4(0.35f, 0.10f, 0.25f, 1.0f), 0.18f, 0.14f);
 
-      draw.DrawFillRect(botPos, botSize, Vector4(0.18f, 0.05f, 0.25f, 0.98f));
-      draw.DrawFillRect(botPos, Vector2(8.0f, botSize.y),
-                        Vector4(1.0f, 0.80f, 0.15f, 1.0f));
-      draw.DrawFillRect(Vector2(botPos.x + botSize.x - 8.0f, botPos.y),
-                        Vector2(8.0f, botSize.y),
-                        Vector4(0.20f, 0.90f, 0.95f, 1.0f));
+      drawCutinPlate(botPos, botSize,
+                     Vector4(0.22f, 0.07f, 0.30f, 0.98f),
+                     Vector4(1.0f, 0.84f, 0.22f, 0.98f));
 
       draw.DrawMSDFString("★ SCORE No.1  &  DISTANCE No.1  2冠達成!! ★",
                           Vector2(botPos.x + 42.0f, botPos.y + 15.0f), 28.0f,

@@ -2,6 +2,7 @@
 #include "ScoreManager.h"
 #include "SoundManager.h"
 #include <Draw.h>
+#include <Resource/Texture.h>
 #include <algorithm>
 #include <cmath>
 #include <imgui.h>
@@ -13,6 +14,11 @@ void AchievementManager::Initialize() {
   achievements_.clear();
   notifications_.clear();
   totalScoreEarned_ = 0.0f;
+
+  Texture tex;
+  toastBgTexture_ = tex.CreateTexture("Resources/Texture/UI/ui_card_bg.png");
+  toastFrameTexture_ =
+      tex.CreateTexture("Resources/Texture/UI/ui_card_frame_white.png");
 
   RegisterDefaultAchievements();
 }
@@ -431,33 +437,28 @@ void AchievementManager::DrawUI(Draw &draw) {
   Vector2 panelPos = {kBaseX, kBaseY + offsetY};
   Vector2 panelSize = {kPanelWidth, kPanelHeight};
 
-  // 背景（濃紺・半透明）
-  draw.DrawFillRect(panelPos, panelSize,
-                    Vector4(0.04f, 0.08f, 0.16f, 0.90f * alpha));
-
   // レア度に応じた枠の色（コモン: 白 / レア: 緑 / スーパーレア: 紫 / シークレット: 金）
-  Vector4 borderMainColor = Vector4(1.0f, 1.0f, 1.0f, alpha);
-  Vector4 borderSubColor = Vector4(0.90f, 0.92f, 0.95f, 0.85f * alpha);
+  Vector4 borderMainColor = Vector4(0.92f, 0.97f, 1.0f, alpha);
   if (notif.rarity == AchievementRarity::Rare) {
     borderMainColor = Vector4(0.20f, 0.95f, 0.35f, alpha);
-    borderSubColor = Vector4(0.18f, 0.85f, 0.30f, 0.85f * alpha);
   } else if (notif.rarity == AchievementRarity::SuperRare) {
     borderMainColor = Vector4(0.75f, 0.30f, 1.0f, alpha);
-    borderSubColor = Vector4(0.68f, 0.25f, 0.95f, 0.85f * alpha);
   } else if (notif.rarity == AchievementRarity::Secret) {
-    borderMainColor = Vector4(1.0f, 0.84f, 0.0f, alpha);         // ゴールド
-    borderSubColor = Vector4(1.0f, 0.65f, 0.15f, 0.85f * alpha); // オレンジゴールド
+    borderMainColor = Vector4(1.0f, 0.84f, 0.0f, alpha); // ゴールド
   }
 
-  // アクセントボーダー（上部）
-  draw.DrawFillRect(panelPos, Vector2(kPanelWidth, 3.0f), borderMainColor);
-
-  // 外枠（下・左・右）
-  draw.DrawFillRect(Vector2(panelPos.x, panelPos.y + kPanelHeight - 2.0f),
-                    Vector2(kPanelWidth, 2.0f), borderSubColor);
-  draw.DrawFillRect(panelPos, Vector2(2.0f, kPanelHeight), borderSubColor);
-  draw.DrawFillRect(Vector2(panelPos.x + kPanelWidth - 2.0f, panelPos.y),
-                    Vector2(2.0f, kPanelHeight), borderSubColor);
+  // 氷クリスタル通知パネル背景＆レア度カラー枠（9スライス）
+  constexpr float kOutset = 3.0f;
+  Vector2 drawPos(panelPos.x - kOutset, panelPos.y - kOutset);
+  Vector2 drawSize(panelSize.x + kOutset * 2.0f, panelSize.y + kOutset * 2.0f);
+  if (toastBgTexture_ >= 0) {
+    draw.DrawNineSlice(toastBgTexture_, drawPos, drawSize, 14.0f, 0.125f,
+                       Vector4(1.0f, 1.0f, 1.0f, 0.95f * alpha));
+  }
+  if (toastFrameTexture_ >= 0) {
+    draw.DrawNineSlice(toastFrameTexture_, drawPos, drawSize, 14.0f, 0.125f,
+                       borderMainColor);
+  }
 
   // テキスト1行目: ★ 実績解除！ [タイトル] (+500 pt) ★（白文字、シークレットは特別な冠表記）
   char titleBuf[128];

@@ -18,12 +18,176 @@
 void GameHUD::Initialize(Texture *texture) {
   if (!texture) return;
 
+  // UIテクスチャリソースの読み込み
+  hpBarFrameTexture_   = texture->CreateTexture("Resources/Texture/BossHpBarFrame.png");
+  hpBarFillTexture_    = texture->CreateTexture("Resources/Texture/BossHpBarFill.png");
+  texPanelIce_         = texture->CreateTexture("Resources/Texture/UI/ui_panel_ice.png");
+  texPanelGold_        = texture->CreateTexture("Resources/Texture/UI/ui_panel_gold.png");
+  texPanelAlert_       = texture->CreateTexture("Resources/Texture/UI/ui_panel_alert.png");
+  texPanelPink_        = texture->CreateTexture("Resources/Texture/UI/ui_panel_pink.png");
+  texPanelVictory_     = texture->CreateTexture("Resources/Texture/UI/ui_panel_victory.png");
+  texCardBg_           = texture->CreateTexture("Resources/Texture/UI/ui_card_bg.png");
+  texCardFrameWhite_   = texture->CreateTexture("Resources/Texture/UI/ui_card_frame_white.png");
+  texButtonNormal_     = texture->CreateTexture("Resources/Texture/UI/ui_button_normal.png");
+  texButtonSelected_   = texture->CreateTexture("Resources/Texture/UI/ui_button_selected.png");
+  texControlsBar_      = texture->CreateTexture("Resources/Texture/UI/ui_controls_bar.png");
+  texBadge_            = texture->CreateTexture("Resources/Texture/UI/ui_badge.png");
+  texBadgeFrameWhite_  = texture->CreateTexture("Resources/Texture/UI/ui_badge_frame_white.png");
+  texDivider_          = texture->CreateTexture("Resources/Texture/UI/ui_divider.png");
+  texGaugeTrack_       = texture->CreateTexture("Resources/Texture/UI/ui_gauge_track.png");
+  texGaugeFill_        = texture->CreateTexture("Resources/Texture/UI/ui_gauge_fill.png");
+
   // ボスHPバーのアニメーション状態をリセット
   lastKnownBossHp_ = -1;
   bossDamageLagHp_ = 5.0f;
   bossDamageFlashTimer_ = 0.0f;
   bossDamageShakeTimer_ = 0.0f;
   lastUiTimer_ = 0.0f;
+}
+
+void GameHUD::DrawIcePanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                           float alpha, float borderPx) const {
+  if (texPanelIce_ < 0) return;
+  constexpr float kOutset = 4.0f;
+  draw.DrawNineSlice(texPanelIce_,
+                     Vector2(pos.x - kOutset, pos.y - kOutset),
+                     Vector2(size.x + kOutset * 2.0f, size.y + kOutset * 2.0f),
+                     borderPx, 0.125f, Vector4(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void GameHUD::DrawGoldPanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                            float alpha, float borderPx) const {
+  if (texPanelGold_ < 0) return;
+  constexpr float kOutset = 5.0f;
+  draw.DrawNineSlice(texPanelGold_,
+                     Vector2(pos.x - kOutset, pos.y - kOutset),
+                     Vector2(size.x + kOutset * 2.0f, size.y + kOutset * 2.0f),
+                     borderPx, 0.125f, Vector4(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void GameHUD::DrawAlertPanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                             float alpha, float borderPx) const {
+  if (texPanelAlert_ < 0) return;
+  constexpr float kOutset = 4.0f;
+  draw.DrawNineSlice(texPanelAlert_,
+                     Vector2(pos.x - kOutset, pos.y - kOutset),
+                     Vector2(size.x + kOutset * 2.0f, size.y + kOutset * 2.0f),
+                     borderPx, borderPx, borderPx, borderPx,
+                     0.09375f, 0.1875f, 0.09375f, 0.1875f,
+                     Vector4(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void GameHUD::DrawPinkPanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                            float alpha, float borderPx) const {
+  if (texPanelPink_ < 0) return;
+  constexpr float kOutset = 3.0f;
+  draw.DrawNineSlice(texPanelPink_,
+                     Vector2(pos.x - kOutset, pos.y - kOutset),
+                     Vector2(size.x + kOutset * 2.0f, size.y + kOutset * 2.0f),
+                     borderPx, borderPx, borderPx, borderPx,
+                     0.0859375f, 0.171875f, 0.0859375f, 0.171875f,
+                     Vector4(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void GameHUD::DrawVictoryPanel(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                               float alpha, float borderPx) const {
+  if (texPanelVictory_ < 0) return;
+  constexpr float kOutset = 4.0f;
+  draw.DrawNineSlice(texPanelVictory_,
+                     Vector2(pos.x - kOutset, pos.y - kOutset),
+                     Vector2(size.x + kOutset * 2.0f, size.y + kOutset * 2.0f),
+                     borderPx, borderPx, borderPx, borderPx,
+                     0.09375f, 0.1875f, 0.09375f, 0.1875f,
+                     Vector4(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void GameHUD::DrawTintedCard(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                             const Vector4 &frameColor, float bgAlpha,
+                             float borderPx) const {
+  constexpr float kOutset = 2.0f;
+  Vector2 p(pos.x - kOutset, pos.y - kOutset);
+  Vector2 s(size.x + kOutset * 2.0f, size.y + kOutset * 2.0f);
+  if (texCardBg_ >= 0) {
+    draw.DrawNineSlice(texCardBg_, p, s, borderPx, 0.125f,
+                       Vector4(1.0f, 1.0f, 1.0f, bgAlpha));
+  }
+  if (texCardFrameWhite_ >= 0) {
+    draw.DrawNineSlice(texCardFrameWhite_, p, s, borderPx, 0.125f, frameColor);
+  }
+}
+
+void GameHUD::DrawButtonFrame(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                              bool selected, float alpha) const {
+  int tex = selected ? texButtonSelected_ : texButtonNormal_;
+  if (tex < 0) return;
+  constexpr float kOutset = 2.0f;
+  draw.DrawNineSlice(tex,
+                     Vector2(pos.x - kOutset, pos.y - kOutset),
+                     Vector2(size.x + kOutset * 2.0f, size.y + kOutset * 2.0f),
+                     16.0f, 14.0f, 16.0f, 14.0f,
+                     0.0546875f, 0.2916667f, 0.0546875f, 0.2916667f,
+                     Vector4(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void GameHUD::DrawControlsBarFrame(Draw &draw, const Vector2 &pos,
+                                   const Vector2 &size, float alpha) const {
+  if (texControlsBar_ < 0) return;
+  draw.DrawNineSlice(texControlsBar_, pos, size,
+                     16.0f, 10.0f, 16.0f, 10.0f,
+                     0.046875f, 0.28125f, 0.046875f, 0.28125f,
+                     Vector4(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void GameHUD::DrawBadgeFrame(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                             const Vector4 &tint) const {
+  if (texBadge_ < 0) return;
+  draw.DrawNineSlice(texBadge_, pos, size,
+                     12.0f, 10.0f, 12.0f, 10.0f,
+                     0.0703125f, 0.28125f, 0.0703125f, 0.28125f, tint);
+}
+
+void GameHUD::DrawTintedBadge(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                              const Vector4 &bgTint,
+                              const Vector4 &frameTint) const {
+  if (texCardBg_ >= 0) {
+    draw.DrawNineSlice(texCardBg_, pos, size, 10.0f, 0.125f, bgTint);
+  }
+  if (texBadgeFrameWhite_ >= 0) {
+    draw.DrawNineSlice(texBadgeFrameWhite_, pos, size,
+                       12.0f, 10.0f, 12.0f, 10.0f,
+                       0.0703125f, 0.28125f, 0.0703125f, 0.28125f, frameTint);
+  }
+}
+
+void GameHUD::DrawDivider(Draw &draw, const Vector2 &pos, float width,
+                          const Vector4 &tint, float height) const {
+  if (texDivider_ < 0) return;
+  draw.DrawTexture2D(texDivider_,
+                     Vector2(pos.x, pos.y - height * 0.5f + 1.0f),
+                     Vector2(width, height), tint);
+}
+
+void GameHUD::DrawGauge(Draw &draw, const Vector2 &pos, const Vector2 &size,
+                        float fillRatio, const Vector4 &fillColor,
+                        float alpha) const {
+  if (texGaugeTrack_ >= 0) {
+    draw.DrawNineSlice(texGaugeTrack_, pos, size,
+                       8.0f, 6.0f, 8.0f, 6.0f,
+                       0.02734375f, 0.2916667f, 0.02734375f, 0.2916667f,
+                       Vector4(1.0f, 1.0f, 1.0f, alpha));
+  }
+  float clamped = std::clamp(fillRatio, 0.0f, 1.0f);
+  float innerW = (size.x - 6.0f) * clamped;
+  float innerH = (std::max)(2.0f, size.y - 6.0f);
+  if (texGaugeFill_ >= 0 && innerW > 0.5f) {
+    Vector4 col = fillColor;
+    col.w *= alpha;
+    draw.DrawTexture2D(texGaugeFill_,
+                       Vector2(pos.x + 3.0f, pos.y + 3.0f),
+                       Vector2(innerW, innerH), col,
+                       Vector2(0.002f, 0.02f),
+                       Vector2((std::max)(0.004f, clamped * 0.996f), 0.98f));
+  }
 }
 
 // GameState values matching GameScene
@@ -270,16 +434,13 @@ void GameHUD::DrawPlayingHUD(Draw &draw, const GameHUDContext &ctx) {
     return;
   }
 
-  // 左上: メインステータスパネル
+  // 左上: メインステータスパネル（氷クリスタルフレーム）
   const float panelX = kStatusPanelPos.x;
   const float panelY = kStatusPanelPos.y;
   const float panelW = kStatusPanelSize.x;
   const float panelH = kStatusPanelSize.y;
 
-  draw.DrawFillRect(Vector2(panelX, panelY), Vector2(panelW, panelH),
-                    kPanelBgColor);
-  draw.DrawFillRect(Vector2(panelX, panelY), Vector2(panelW, kPanelBorderHeight),
-                    kPanelBorderColor);
+  DrawIcePanel(draw, Vector2(panelX, panelY), Vector2(panelW, panelH), 1.0f, 28.0f);
 
   const float textX = panelX + kPanelTextOffsetX;
 
@@ -354,10 +515,7 @@ void GameHUD::DrawPlayingHUD(Draw &draw, const GameHUDContext &ctx) {
     const float rightX = 1280.0f - rightW - kOneLaneMarginRight;
     const float rightY = kOneLanePanelY;
 
-    draw.DrawFillRect(Vector2(rightX, rightY), Vector2(rightW, rightH),
-                      Vector4(0.04f, 0.07f, 0.12f, 0.82f));
-    draw.DrawFillRect(Vector2(rightX, rightY), Vector2(rightW, kPanelBorderHeight),
-                      Vector4(1.0f, 0.45f, 0.9f, 0.9f));
+    DrawPinkPanel(draw, Vector2(rightX, rightY), Vector2(rightW, rightH), 1.0f, 18.0f);
     draw.DrawMSDFString(oneLaneBuf, Vector2(rightX + kPanelTextOffsetX, rightY + 10.0f),
                         22.0f, Vector4(1.0f, 0.45f, 0.9f, 1.0f), true,
                         Vector4(0.35f, 0.0f, 0.35f, 1.0f), 0.08f);
@@ -425,15 +583,8 @@ void GameHUD::DrawBossHUD(Draw &draw, const GameHUDContext &ctx) {
     shakeY = std::cos(ctx.uiTimer * 85.0f) * (shakeAmp * 0.5f);
   }
 
-  // ボスパネル背景（画面上部中央、氷のダークフロストパネル）
-  draw.DrawFillRect(kBossPanelPos, kBossPanelSize,
-                    Vector4(0.02f, 0.05f, 0.12f, 0.85f));
-  // 上部＆下部の氷のアクセントライン
-  draw.DrawFillRect(kBossPanelPos, Vector2(kBossPanelSize.x, 2.0f),
-                    Vector4(0.35f, 0.85f, 1.0f, 0.90f));
-  draw.DrawFillRect(Vector2(kBossPanelPos.x, kBossPanelPos.y + kBossPanelSize.y - 2.0f),
-                    Vector2(kBossPanelSize.x, 2.0f),
-                    Vector4(0.12f, 0.35f, 0.65f, 0.60f));
+  // ボスパネル背景（画面上部中央、氷クリスタルフレーム）
+  DrawIcePanel(draw, kBossPanelPos, kBossPanelSize, 0.95f, 26.0f);
 
   // ボスヘッダー（ボスの名前）
   const char *titleStr = "=== BOSS: ICE KING ===";
@@ -444,83 +595,80 @@ void GameHUD::DrawBossHUD(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.90f, 0.97f, 1.0f, 1.0f), true,
                       Vector4(0.0f, 0.20f, 0.50f, 1.0f), 0.12f, 0.06f);
 
-  // ボスHPバー（ライフゲージ）
-  const float barX = kBossHpBarPos.x + shakeX;
-  const float barY = kBossHpBarPos.y + shakeY;
-  const float barW = kBossHpBarSize.x;
-  const float barH = kBossHpBarSize.y;
+  // ボスHPバー（既存氷フレーム BossHpBarFrame.png + 氷結晶フィル BossHpBarFill.png）
+  // BossHpBarFrame.png (1320x360) の内側溝は x=[0.104..0.901] (幅79.7%), y=[0.258..0.597] (高33.9%)
+  const float barW = 500.0f;
+  const float barH = 22.0f;
+  const float barX = 640.0f - barW * 0.5f + shakeX;
+  const float barY = 58.0f + shakeY;
 
-  // ① 外枠（氷のブルーアクセント + 黒いインナー枠）
-  draw.DrawFillRect(Vector2(barX - 3.0f, barY - 3.0f), Vector2(barW + 6.0f, barH + 6.0f),
-                    Vector4(0.15f, 0.35f, 0.60f, 0.95f));
-  draw.DrawFillRect(Vector2(barX - 1.0f, barY - 1.0f), Vector2(barW + 2.0f, barH + 2.0f),
-                    Vector4(0.02f, 0.04f, 0.08f, 1.0f));
+  const float frameW = barW / 0.797f;
+  const float frameH = barH / 0.339f;
+  const float frameX = barX - frameW * 0.104f;
+  const float frameY = barY - frameH * 0.258f;
 
-  // ② ゲージ背景溝（ロストHPスロット：失われたHPが暗い溝としてクッキリ見える）
-  draw.DrawFillRect(Vector2(barX, barY), Vector2(barW, barH),
-                    Vector4(0.06f, 0.08f, 0.13f, 0.95f));
-
-  // ③ 遅延ダメージバー（赤色：ダメージを受けた直前の位置が赤く残り、スーッと縮む）
-  float lagRatio = (maxHp > 0) ? (bossDamageLagHp_ / static_cast<float>(maxHp)) : 0.0f;
-  lagRatio = std::clamp(lagRatio, 0.0f, 1.0f);
-  if (lagRatio > 0.001f) {
-    draw.DrawFillRect(Vector2(barX, barY), Vector2(barW * lagRatio, barH),
-                      Vector4(0.95f, 0.22f, 0.18f, 0.95f));
+  // ① 氷HPバー外枠（暗い氷溝＋つらら＆ダイヤ装飾）
+  if (hpBarFrameTexture_ >= 0) {
+    draw.DrawTexture2D(hpBarFrameTexture_, Vector2(frameX, frameY),
+                       Vector2(frameW, frameH), Vector4(1.0f, 1.0f, 1.0f, 1.0f));
   }
 
-  // ④ 現在のHPバー（鮮やかなアイスブルー＆クリスタルハイライト）
+  // ② 遅延ダメージバー（赤色クリスタルフィル：被弾直前の位置からスムーズに縮む）
+  float lagRatio = (maxHp > 0) ? (bossDamageLagHp_ / static_cast<float>(maxHp)) : 0.0f;
+  lagRatio = std::clamp(lagRatio, 0.0f, 1.0f);
+  if (lagRatio > 0.001f && texGaugeFill_ >= 0) {
+    draw.DrawTexture2D(texGaugeFill_, Vector2(barX, barY),
+                       Vector2(barW * lagRatio, barH),
+                       Vector4(0.98f, 0.24f, 0.18f, 0.92f),
+                       Vector2(0.002f, 0.02f),
+                       Vector2((std::max)(0.004f, lagRatio * 0.996f), 0.98f));
+  }
+
+  // ③ 現在のHPバー（BossHpBarFill.png を現在HP比率でUVクリップ描画）
   float currentRatio = (maxHp > 0) ? (static_cast<float>(hp) / static_cast<float>(maxHp)) : 0.0f;
   currentRatio = std::clamp(currentRatio, 0.0f, 1.0f);
-  if (currentRatio > 0.001f) {
+  if (currentRatio > 0.001f && hpBarFillTexture_ >= 0) {
     // 残りHP 1 のときは危険パルス点滅
-    Vector4 baseColor = (hp == 1)
-        ? Lerp(Vector4(0.2f, 0.75f, 1.0f, 1.0f), Vector4(1.0f, 0.25f, 0.2f, 1.0f),
+    Vector4 fillTint = (hp == 1)
+        ? Lerp(Vector4(1.0f, 0.95f, 1.0f, 1.0f), Vector4(1.0f, 0.32f, 0.25f, 1.0f),
                0.5f + 0.5f * std::sin(ctx.uiTimer * 10.0f))
-        : Vector4(0.15f, 0.70f, 1.0f, 1.0f);
+        : Vector4(1.0f, 1.0f, 1.0f, 1.0f);
 
-    // バー本体
-    draw.DrawFillRect(Vector2(barX, barY), Vector2(barW * currentRatio, barH), baseColor);
+    draw.DrawTexture2D(hpBarFillTexture_, Vector2(barX, barY),
+                       Vector2(barW * currentRatio, barH), fillTint,
+                       Vector2(0.002f, 0.02f),
+                       Vector2((std::max)(0.004f, currentRatio * 0.996f), 0.98f));
 
-    // 上半分ハイライト（クリスタルの光沢）
-    float hlHeight = barH * 0.45f;
-    Vector4 hlColor = (hp == 1)
-        ? Vector4(1.0f, 0.85f, 0.85f, 0.65f)
-        : Vector4(0.75f, 0.95f, 1.0f, 0.75f);
-    draw.DrawFillRect(Vector2(barX, barY), Vector2(barW * currentRatio, hlHeight), hlColor);
-
-    // 下部シャドウライン
-    draw.DrawFillRect(Vector2(barX, barY + barH - 3.0f), Vector2(barW * currentRatio, 3.0f),
-                      Vector4(0.04f, 0.32f, 0.60f, 0.85f));
-
-    // 被弾フラッシュ（白フラッシュ）
-    if (bossDamageFlashTimer_ > 0.0f) {
+    // 被弾フラッシュ（白クリスタルフラッシュ）
+    if (bossDamageFlashTimer_ > 0.0f && texGaugeFill_ >= 0) {
       float flashAlpha = (bossDamageFlashTimer_ / 0.35f) * 0.85f;
-      draw.DrawFillRect(Vector2(barX, barY), Vector2(barW * currentRatio, barH),
-                        Vector4(1.0f, 1.0f, 1.0f, flashAlpha));
+      draw.DrawTexture2D(texGaugeFill_, Vector2(barX, barY),
+                         Vector2(barW * currentRatio, barH),
+                         Vector4(1.0f, 1.0f, 1.0f, flashAlpha),
+                         Vector2(0.002f, 0.02f),
+                         Vector2((std::max)(0.004f, currentRatio * 0.996f), 0.98f));
     }
   }
 
-  // ⑤ 5分割セグメント区切り線（目盛り）
-  // ゲージを5個の独立したクリスタルブロックに分割し、1ブロック減少を極めて直感的に可視化
+  // ④ 5分割セグメント区切り線（目盛り）
   for (int i = 1; i < maxHp; ++i) {
     float splitX = barX + (barW / static_cast<float>(maxHp)) * static_cast<float>(i);
-    // 暗い溝スリット
     draw.DrawFillRect(Vector2(splitX - 1.5f, barY), Vector2(3.0f, barH),
-                      Vector4(0.02f, 0.04f, 0.08f, 0.95f));
-    // 氷のセパレーターライン（青白い光）
+                      Vector4(0.02f, 0.05f, 0.10f, 0.88f));
     draw.DrawFillRect(Vector2(splitX - 0.5f, barY), Vector2(1.0f, barH),
-                      Vector4(0.40f, 0.75f, 1.0f, 0.70f));
+                      Vector4(0.65f, 0.92f, 1.0f, 0.78f));
   }
 
-  // ⑥ HPテキスト（バー中央にアウトライン付き白文字で大きく表示）
+  // ⑤ HPテキスト（バー中央にアウトライン付き白文字で表示）
   char hpText[32];
   snprintf(hpText, sizeof(hpText), "HP  %d / %d", hp, maxHp);
-  float hpTextW = tr ? tr->MeasureString(hpText, kBossHpTextFontSize).x : 90.0f;
+  const float hpFontSize = 18.0f;
+  float hpTextW = tr ? tr->MeasureString(hpText, hpFontSize).x : 84.0f;
   float hpTextX = barX + (barW - hpTextW) * 0.5f;
-  float hpTextY = barY + (barH - kBossHpTextFontSize) * 0.5f - 1.0f;
-  draw.DrawMSDFString(hpText, Vector2(hpTextX, hpTextY), kBossHpTextFontSize,
+  float hpTextY = barY + (barH - hpFontSize) * 0.5f - 1.0f;
+  draw.DrawMSDFString(hpText, Vector2(hpTextX, hpTextY), hpFontSize,
                       Vector4(1.0f, 1.0f, 1.0f, 1.0f), true,
-                      Vector4(0.02f, 0.06f, 0.16f, 1.0f), 0.12f, 0.06f);
+                      Vector4(0.02f, 0.06f, 0.16f, 1.0f), 0.14f, 0.06f);
 
   // 反撃チャンスのアラート点滅表示
   if (ctx.reflectLane != -1) {
@@ -546,8 +694,8 @@ void GameHUD::DrawBossHUD(Draw &draw, const GameHUDContext &ctx) {
     const float alertW = kBossAlertWidth;
     const float screenCenterX = static_cast<float>(WindowConfig::kDefaultClientWidth) * 0.5f;
     const float alertX = screenCenterX - alertW * 0.5f;
-    draw.DrawFillRect(Vector2(alertX, kBossAlertY), Vector2(alertW, kBossAlertHeight),
-                      Vector4(0.2f, 0.1f, 0.0f, 0.85f));
+    DrawAlertPanel(draw, Vector2(alertX, kBossAlertY), Vector2(alertW, kBossAlertHeight),
+                   0.95f, 18.0f);
     float alertTextW = tr ? tr->MeasureString(alertBuf, kBossAlertFontSize).x : 670.0f;
     float alertTextX = alertX + (alertW - alertTextW) * 0.5f;
     draw.DrawMSDFString(alertBuf, Vector2(alertTextX, kBossAlertTextY), kBossAlertFontSize,
@@ -558,12 +706,7 @@ void GameHUD::DrawBossHUD(Draw &draw, const GameHUDContext &ctx) {
   // ボス登場時作戦指令バナー
   if (ctx.boss->GetState() == BossState::Appearance) {
     float alpha = std::clamp(ctx.boss->GetStateTimer() * 2.0f, 0.0f, 1.0f);
-    draw.DrawFillRect(kBossMissionBannerPos, kBossMissionBannerSize,
-                      Vector4(0.06f, 0.02f, 0.02f, 0.94f * alpha));
-    draw.DrawFillRect(kBossMissionBannerPos, Vector2(kBossMissionBannerSize.x, kPauseAccentHeight),
-                      Vector4(1.0f, 0.8f, 0.2f, 0.95f * alpha));
-    draw.DrawFillRect(Vector2(kBossMissionBannerPos.x, kBossMissionBannerBorderY), Vector2(kBossMissionBannerSize.x, kPauseAccentHeight),
-                      Vector4(1.0f, 0.8f, 0.2f, 0.95f * alpha));
+    DrawAlertPanel(draw, kBossMissionBannerPos, kBossMissionBannerSize, alpha, 28.0f);
 
     draw.DrawMSDFString("★ MISSION: ボス ICE KING を撃破せよ！ ★",
                         Vector2(300.0f, 255.0f), 30.0f,
@@ -591,10 +734,7 @@ void GameHUD::DrawBossHUD(Draw &draw, const GameHUDContext &ctx) {
 
   // ボス撃破バナー
   if (ctx.boss->GetState() == BossState::Defeat) {
-    draw.DrawFillRect(kBossDefeatPanelPos, kBossDefeatPanelSize,
-                      Vector4(0.05f, 0.12f, 0.05f, 0.9f));
-    draw.DrawFillRect(kBossDefeatPanelPos, Vector2(kBossDefeatPanelSize.x, kPanelBorderHeight),
-                      Vector4(1.0f, 0.8f, 0.2f, 0.95f));
+    DrawVictoryPanel(draw, kBossDefeatPanelPos, kBossDefeatPanelSize, 1.0f, 24.0f);
     draw.DrawMSDFString("★ BOSS DEFEATED! ★", Vector2(430.0f, 185.0f), kBossDefeatTitleFontSize,
                         Vector4(1.0f, 0.9f, 0.2f, 1.0f), true,
                         Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.10f);
@@ -609,17 +749,13 @@ void GameHUD::DrawControlsGuide(Draw &draw, const GameHUDContext &ctx, float alp
 
   bool isPad = GamePadInput::IsConnected();
 
-  draw.DrawFillRect(kControlsBarPos, kControlsBarSize,
-                    Vector4(0.03f, 0.06f, 0.11f, 0.88f * alpha));
-  draw.DrawFillRect(kControlsBarPos, Vector2(kControlsBarSize.x, kControlsBarBorderH),
-                    Vector4(0.3f, 0.6f, 0.9f, 0.85f * alpha));
+  DrawControlsBarFrame(draw, kControlsBarPos, kControlsBarSize, alpha);
 
   const char *badgeText = isPad ? "PAD" : "KEYBOARD";
   float badgeW = isPad ? kControlsBadgeWidthPad : kControlsBadgeWidthKey;
-  draw.DrawFillRect(kControlsBadgePos, Vector2(badgeW + 2.0f, kControlsBadgeHeight),
-                    Vector4(0.35f, 0.40f, 0.48f, 0.75f * alpha));
-  draw.DrawFillRect(Vector2(kControlsBadgePos.x + 1.0f, kControlsBadgePos.y + 1.0f), Vector2(badgeW, kControlsBadgeInnerH),
-                    Vector4(0.07f, 0.09f, 0.13f, 0.95f * alpha));
+  DrawBadgeFrame(draw, kControlsBadgePos,
+                 Vector2(badgeW + 2.0f, kControlsBadgeHeight),
+                 Vector4(1.0f, 1.0f, 1.0f, alpha));
 
   Vector4 badgeColor = isPad ? Vector4(0.35f, 1.0f, 0.75f, alpha)
                              : Vector4(1.0f, 0.88f, 0.35f, alpha);
@@ -677,10 +813,7 @@ void GameHUD::DrawPauseHUD(Draw &draw, const GameHUDContext &ctx) {
     return;
   }
 
-  draw.DrawFillRect(kPausePanelPos, kPausePanelSize,
-                    Vector4(0.06f, 0.08f, 0.12f, 0.94f));
-  draw.DrawFillRect(kPausePanelPos, Vector2(kPausePanelSize.x, kPauseAccentHeight),
-                    Vector4(1.0f, 0.8f, 0.2f, 0.95f));
+  DrawGoldPanel(draw, kPausePanelPos, kPausePanelSize, 1.0f, 34.0f);
 
   draw.DrawMSDFString("=== PAUSE ===", kPauseTitlePos, kPauseTitleFontSize,
                       Vector4(1.0f, 0.9f, 0.2f, 1.0f), true,
@@ -690,8 +823,8 @@ void GameHUD::DrawPauseHUD(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.85f, 0.85f, 0.85f, 1.0f), true,
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
 
-  draw.DrawFillRect(kPauseDividerPos1, kPauseDividerSize,
-                    Vector4(0.3f, 0.4f, 0.5f, 0.7f));
+  DrawDivider(draw, kPauseDividerPos1, kPauseDividerSize.x,
+              Vector4(1.0f, 0.86f, 0.35f, 0.85f));
 
   char pDistBuf[64];
   snprintf(pDistBuf, sizeof(pDistBuf), "現在の到達距離:  %.1f m", ctx.currentDistance);
@@ -705,8 +838,8 @@ void GameHUD::DrawPauseHUD(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(1.0f, 0.9f, 0.2f, 1.0f), true,
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
 
-  draw.DrawFillRect(kPauseDividerPos2, kPauseDividerSize,
-                    Vector4(0.3f, 0.4f, 0.5f, 0.7f));
+  DrawDivider(draw, kPauseDividerPos2, kPauseDividerSize.x,
+              Vector4(0.55f, 0.88f, 1.0f, 0.80f));
 
   bool isPausePad = GamePadInput::IsConnected();
   if (isPausePad) {
@@ -750,11 +883,8 @@ void GameHUD::DrawBossPauseHUD(Draw &draw, const GameHUDContext &ctx) {
   const float panelY = panelPos.y;
   const float panelW = panelSize.x;
 
-  // メインパネル背景 & アクセントバー
-  draw.DrawFillRect(panelPos, panelSize,
-                    Vector4(0.06f, 0.08f, 0.12f, 0.95f));
-  draw.DrawFillRect(panelPos, Vector2(panelW, kPauseAccentHeight),
-                    Vector4(1.0f, 0.8f, 0.2f, 0.95f));
+  // メインパネル背景 & アクセント枠（ゴールド氷フレーム）
+  DrawGoldPanel(draw, panelPos, panelSize, 1.0f, 34.0f);
 
   // タイトル "=== PAUSE ==="
   const char *titleStr = "=== PAUSE ===";
@@ -797,18 +927,15 @@ void GameHUD::DrawBossPauseHUD(Draw &draw, const GameHUDContext &ctx) {
   // 仕切り線 1
   const float dividerX = panelX + 30.0f;
   const float dividerW = panelW - 60.0f;
-  draw.DrawFillRect(Vector2(dividerX, panelY + 128.0f), Vector2(dividerW, 2.0f),
-                    Vector4(0.3f, 0.4f, 0.5f, 0.7f));
+  DrawDivider(draw, Vector2(dividerX, panelY + 128.0f), dividerW,
+              Vector4(1.0f, 0.86f, 0.35f, 0.85f));
 
-  // 攻略ガイド内側背景ボックス
+  // 攻略ガイド内側背景ボックス（ボスアラート枠）
   const float boxX = panelX + 30.0f;
   const float boxY = panelY + 138.0f;
   const float boxW = panelW - 60.0f;
   const float boxH = 196.0f;
-  draw.DrawFillRect(Vector2(boxX, boxY), Vector2(boxW, boxH),
-                    Vector4(0.08f, 0.03f, 0.04f, 0.85f));
-  draw.DrawFillRect(Vector2(boxX, boxY), Vector2(boxW, 2.0f),
-                    Vector4(1.0f, 0.45f, 0.2f, 0.95f));
+  DrawAlertPanel(draw, Vector2(boxX, boxY), Vector2(boxW, boxH), 0.95f, 22.0f);
 
   // 見出し
   draw.DrawMSDFString("【 ボスの倒し方 】",
@@ -820,8 +947,8 @@ void GameHUD::DrawBossPauseHUD(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.85f, 0.65f, 0.5f, 0.85f), true,
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f, 0.05f);
 
-  draw.DrawFillRect(Vector2(boxX + 16.0f, boxY + 40.0f), Vector2(boxW - 32.0f, 1.0f),
-                    Vector4(0.5f, 0.25f, 0.2f, 0.65f));
+  DrawDivider(draw, Vector2(boxX + 16.0f, boxY + 40.0f), boxW - 32.0f,
+              Vector4(1.0f, 0.55f, 0.30f, 0.75f), 10.0f);
 
   // ①
   draw.DrawMSDFString("① 障害物をよけて進め！",
@@ -857,8 +984,8 @@ void GameHUD::DrawBossPauseHUD(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f, 0.05f);
 
   // 仕切り線 2
-  draw.DrawFillRect(Vector2(dividerX, panelY + 346.0f), Vector2(dividerW, 2.0f),
-                    Vector4(0.3f, 0.4f, 0.5f, 0.7f));
+  DrawDivider(draw, Vector2(dividerX, panelY + 346.0f), dividerW,
+              Vector4(0.55f, 0.88f, 1.0f, 0.80f));
 
   // 操作ボタン
   const float btnX = panelX + 50.0f;
@@ -928,21 +1055,16 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
     resultSePlayed_ = false;
   }
 
-  // --- リザルトパネル本体 ---
+  // --- リザルトパネル本体（ゴールド氷クリスタルフレーム） ---
   Vector2 panelPos = kGameOverPanelPos + dropOffset;
-  draw.DrawFillRect(panelPos, kGameOverPanelSize,
-                    Vector4(0.06f, 0.08f, 0.13f, 0.95f));
-
-  // 上部アクセントバー（ゴールド）
-  draw.DrawFillRect(panelPos, Vector2(kGameOverPanelSize.x, kGameOverAccentHeight),
-                    Vector4(1.0f, 0.78f, 0.25f, 0.95f));
+  DrawGoldPanel(draw, panelPos, kGameOverPanelSize, 1.0f, 36.0f);
 
   // タイトル左右のアクセントライン
   float lineY = kGameOverTitlePos.y + dropOffset.y + 26.0f;
-  draw.DrawFillRect(Vector2(260.0f + dropOffset.x, lineY), Vector2(250.0f, 2.0f),
-                    Vector4(1.0f, 0.82f, 0.3f, 0.65f));
-  draw.DrawFillRect(Vector2(770.0f + dropOffset.x, lineY), Vector2(250.0f, 2.0f),
-                    Vector4(1.0f, 0.82f, 0.3f, 0.65f));
+  DrawDivider(draw, Vector2(260.0f + dropOffset.x, lineY), 250.0f,
+              Vector4(1.0f, 0.85f, 0.35f, 0.85f), 12.0f);
+  DrawDivider(draw, Vector2(770.0f + dropOffset.x, lineY), 250.0f,
+              Vector4(1.0f, 0.85f, 0.35f, 0.85f), 12.0f);
 
   // タイトル "RESULT"
   draw.DrawMSDFString("RESULT", kGameOverTitlePos + dropOffset, kGameOverTitleFontSize,
@@ -976,8 +1098,8 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.6f, 0.9f, 1.0f, 1.0f), true,
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.06f);
 
-  draw.DrawFillRect(kGameOverDividerPos1 + dropOffset, kGameOverDividerSize,
-                    Vector4(0.3f, 0.4f, 0.5f, 0.7f));
+  DrawDivider(draw, kGameOverDividerPos1 + dropOffset, kGameOverDividerSize.x,
+              Vector4(0.55f, 0.88f, 1.0f, 0.82f));
 
   // ==========================================
   // ランキング表示アイテム構造体 & リスト構築
@@ -1141,8 +1263,8 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
 
     Vector2 itemPos(kGameOverRankItemDistX + dropOffset.x, kGameOverRankItemBaseY + i * kGameOverRankItemStepY + dropOffset.y);
     if (item.isCurrentPlay) {
-      draw.DrawFillRect(Vector2(itemPos.x - 6.0f, itemPos.y - 2.0f), Vector2(365.0f, 30.0f),
-                        Vector4(0.2f, 0.45f, 0.8f, 0.28f));
+      DrawButtonFrame(draw, Vector2(itemPos.x - 6.0f, itemPos.y - 2.0f),
+                      Vector2(365.0f, 30.0f), true, 0.85f);
       draw.DrawMSDFString(rBuf, itemPos, kGameOverRankItemFontSize + 1.5f,
                           Vector4(1.0f, 0.95f, 0.25f, 1.0f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.16f, 0.14f);
@@ -1166,8 +1288,8 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
   // 走行距離ランキング下の表示
   {
     Vector2 boxPos(kGameOverRankItemDistX - 6.0f + dropOffset.x, kGameOverMyRankBoxY + dropOffset.y);
-    draw.DrawFillRect(boxPos, kGameOverMyRankBoxSize, Vector4(0.04f, 0.07f, 0.13f, 0.85f));
-    draw.DrawFillRect(boxPos, Vector2(3.0f, kGameOverMyRankBoxSize.y), Vector4(0.3f, 0.7f, 1.0f, 0.9f));
+    DrawTintedCard(draw, boxPos, kGameOverMyRankBoxSize,
+                   Vector4(0.35f, 0.82f, 1.0f, 0.95f), 0.92f, 12.0f);
 
     char myDistBuf[96];
     if (isDistRankIn) {
@@ -1227,8 +1349,9 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
 
     Vector2 itemPos(kGameOverRankItemScoreX + dropOffset.x, kGameOverRankItemBaseY + i * kGameOverRankItemStepY + dropOffset.y);
     if (item.isCurrentPlay) {
-      draw.DrawFillRect(Vector2(itemPos.x - 6.0f, itemPos.y - 2.0f), Vector2(365.0f, 30.0f),
-                        Vector4(0.8f, 0.45f, 0.1f, 0.28f));
+      DrawTintedCard(draw, Vector2(itemPos.x - 6.0f, itemPos.y - 2.0f),
+                     Vector2(365.0f, 30.0f),
+                     Vector4(1.0f, 0.80f, 0.25f, 0.95f), 0.78f, 10.0f);
       draw.DrawMSDFString(rBuf, itemPos, kGameOverRankItemFontSize + 1.5f,
                           Vector4(1.0f, 0.95f, 0.25f, 1.0f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.16f, 0.14f);
@@ -1252,8 +1375,8 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
   // スコアランキング下の表示
   {
     Vector2 boxPos(kGameOverRankItemScoreX - 6.0f + dropOffset.x, kGameOverMyRankBoxY + dropOffset.y);
-    draw.DrawFillRect(boxPos, kGameOverMyRankBoxSize, Vector4(0.04f, 0.07f, 0.13f, 0.85f));
-    draw.DrawFillRect(boxPos, Vector2(3.0f, kGameOverMyRankBoxSize.y), Vector4(1.0f, 0.75f, 0.2f, 0.9f));
+    DrawTintedCard(draw, boxPos, kGameOverMyRankBoxSize,
+                   Vector4(1.0f, 0.80f, 0.25f, 0.95f), 0.92f, 12.0f);
 
     char myScoreBuf[96];
     if (isScoreRankIn) {
@@ -1273,8 +1396,8 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
     }
   }
 
-  draw.DrawFillRect(kGameOverDividerPos2 + dropOffset, kGameOverDividerSize,
-                    Vector4(0.3f, 0.4f, 0.5f, 0.7f));
+  DrawDivider(draw, kGameOverDividerPos2 + dropOffset, kGameOverDividerSize.x,
+              Vector4(0.55f, 0.88f, 1.0f, 0.82f));
 
   bool isOverPad = GamePadInput::IsConnected();
   if (isOverPad) {
@@ -1295,10 +1418,7 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
   // 右側サブパネル: 獲得実績（名前のみ一覧表示）
   // ==========================================
   Vector2 achPanelPos(kResultAchPanelPos.x, kResultAchPanelPos.y + currentDropOffsetY);
-  draw.DrawFillRect(achPanelPos, kResultAchPanelSize,
-                    Vector4(0.06f, 0.08f, 0.13f, 0.95f));
-  draw.DrawFillRect(achPanelPos, Vector2(kResultAchPanelSize.x, kGameOverAccentHeight),
-                    Vector4(1.0f, 0.78f, 0.25f, 0.95f));
+  DrawGoldPanel(draw, achPanelPos, kResultAchPanelSize, 1.0f, 30.0f);
 
   // 見出し "獲得実績"
   auto *tr = draw.GetTextRenderer();
@@ -1311,9 +1431,9 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.10f, 0.06f);
 
   // 見出し下の区切り線
-  draw.DrawFillRect(Vector2(achPanelPos.x + 16.0f, achPanelPos.y + 56.0f),
-                    Vector2(kResultAchPanelSize.x - 32.0f, 2.0f),
-                    Vector4(0.3f, 0.4f, 0.5f, 0.7f));
+  DrawDivider(draw, Vector2(achPanelPos.x + 16.0f, achPanelPos.y + 56.0f),
+              kResultAchPanelSize.x - 32.0f,
+              Vector4(1.0f, 0.85f, 0.35f, 0.82f), 10.0f);
 
   if (ctx.achievementManager) {
     const auto &achievements = ctx.achievementManager->GetAchievements();
@@ -1369,13 +1489,9 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
         frameColor = Vector4(1.0f, 0.84f, 0.0f, 0.95f);
       }
 
-      // 背景と枠線
-      draw.DrawFillRect(Vector2(boxX, boxY), Vector2(boxW, boxH),
-                        Vector4(0.08f, 0.12f, 0.20f, 0.85f));
-      draw.DrawFillRect(Vector2(boxX, boxY), Vector2(3.5f, boxH), frameColor);
-      draw.DrawFillRect(Vector2(boxX, boxY), Vector2(boxW, 1.5f), frameColor);
-      draw.DrawFillRect(Vector2(boxX, boxY + boxH - 1.5f), Vector2(boxW, 1.5f), frameColor);
-      draw.DrawFillRect(Vector2(boxX + boxW - 1.5f, boxY), Vector2(1.5f, boxH), frameColor);
+      // 背景と氷クリスタル枠線（レア度色ティント）
+      DrawTintedCard(draw, Vector2(boxX, boxY), Vector2(boxW, boxH),
+                     frameColor, 0.90f, 9.0f);
 
       // 実績名テキスト（枠幅を超える場合は自動でフォントサイズを縮小して枠内に収める）
       float drawFontSize = itemFontSize;
@@ -1400,8 +1516,13 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
       float trackH = (kResultAchMaxVisibleItems - 1) * listStepY + boxH;
 
       // スクロールバートラック背景
-      draw.DrawFillRect(Vector2(trackX, trackY), Vector2(trackW, trackH),
-                        Vector4(0.12f, 0.18f, 0.28f, 0.90f));
+      if (texGaugeTrack_ >= 0) {
+        draw.DrawNineSlice(texGaugeTrack_, Vector2(trackX - 1.0f, trackY),
+                           Vector2(trackW + 2.0f, trackH),
+                           3.0f, 5.0f, 3.0f, 5.0f,
+                           0.02734375f, 0.2916667f, 0.02734375f, 0.2916667f,
+                           Vector4(1.0f, 1.0f, 1.0f, 0.95f));
+      }
 
       // スクロールバーつまみ（Thumb）
       float thumbRatio = static_cast<float>(kResultAchMaxVisibleItems) /
@@ -1412,13 +1533,16 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
                                  static_cast<float>(maxScroll))
                               : 0.0f;
       float thumbY = trackY + (trackH - thumbH) * scrollRatio;
-      draw.DrawFillRect(Vector2(trackX, thumbY), Vector2(trackW, thumbH),
-                        Vector4(1.0f, 0.82f, 0.30f, 0.95f));
+      if (texGaugeFill_ >= 0) {
+        draw.DrawTexture2D(texGaugeFill_, Vector2(trackX, thumbY),
+                           Vector2(trackW, thumbH),
+                           Vector4(1.0f, 0.84f, 0.30f, 0.98f));
+      }
 
       // 下部区切り線
-      draw.DrawFillRect(Vector2(achPanelPos.x + 16.0f, achPanelPos.y + 538.0f),
-                        Vector2(kResultAchPanelSize.x - 32.0f, 1.5f),
-                        Vector4(0.3f, 0.4f, 0.5f, 0.7f));
+      DrawDivider(draw, Vector2(achPanelPos.x + 16.0f, achPanelPos.y + 538.0f),
+                  kResultAchPanelSize.x - 32.0f,
+                  Vector4(0.55f, 0.88f, 1.0f, 0.78f), 10.0f);
 
       // 表示範囲・上下矢印インジケーター
       char rangeBuf[64];
@@ -1554,25 +1678,18 @@ void GameHUD::DrawTitleHUD(Draw &draw, const GameHUDContext &ctx) {
                                                     : Vector4(0.65f, 0.75f, 0.85f, 0.8f * menuAlpha)),
                         true, Vector4(0.0f, 0.0f, 0.0f, menuAlpha), 0.08f);
 
-    // 外枠（選択時はシアンパルス発光、編集中はゴールドパルス発光）
+    // 名前入力バー枠（氷クリスタルカード枠：選択時はシアンパルス、編集中はゴールドパルス発光）
     float pulse = 0.5f + 0.5f * sinf(ctx.uiTimer * 4.0f);
     Vector4 borderColor = isEditing
-        ? Vector4(1.0f, 0.8f + 0.2f * pulse, 0.2f, menuAlpha)
+        ? Vector4(1.0f, 0.80f + 0.20f * pulse, 0.22f, menuAlpha)
         : (isNameSelected
-            ? Vector4(0.2f + 0.2f * pulse, 0.85f + 0.15f * pulse, 1.0f, menuAlpha)
-            : Vector4(0.25f, 0.35f, 0.45f, 0.7f * menuAlpha));
-
-    draw.DrawFillRect(Vector2(inputBarX - 2.0f, inputBarY - 2.0f),
-                      Vector2(inputBarW + 4.0f, inputBarH + 4.0f),
-                      borderColor);
-
-    // 内側背景
-    Vector4 innerBgColor = isEditing
-        ? Vector4(0.08f, 0.15f, 0.25f, 0.98f * menuAlpha)
-        : (isNameSelected
-            ? Vector4(0.06f, 0.12f, 0.22f, 0.95f * menuAlpha)
-            : Vector4(0.04f, 0.06f, 0.10f, 0.85f * menuAlpha));
-    draw.DrawFillRect(Vector2(inputBarX, inputBarY), Vector2(inputBarW, inputBarH), innerBgColor);
+            ? Vector4(0.25f + 0.20f * pulse, 0.85f + 0.15f * pulse, 1.0f, menuAlpha)
+            : Vector4(0.42f, 0.62f, 0.80f, 0.80f * menuAlpha));
+    float bgAlpha = isEditing ? (0.98f * menuAlpha)
+                              : (isNameSelected ? (0.95f * menuAlpha)
+                                                : (0.85f * menuAlpha));
+    DrawTintedCard(draw, Vector2(inputBarX, inputBarY),
+                   Vector2(inputBarW, inputBarH), borderColor, bgAlpha, 12.0f);
 
     // プレイヤー名文字列と点滅カーソル
     std::string displayName = (ctx.titlePlayerName && !ctx.titlePlayerName->empty())
@@ -1629,17 +1746,9 @@ void GameHUD::DrawTitleHUD(Draw &draw, const GameHUDContext &ctx) {
       float rowY = menuStartY + i * menuRowH;
 
       if (isSelected) {
-        // 選択中ハイライト背景
-        draw.DrawFillRect(Vector2(menuPanelX, rowY), Vector2(menuPanelW, 38.0f),
-                          Vector4(0.10f, 0.28f, 0.55f, 0.88f * menuAlpha));
-        // 左アクセントバー
-        draw.DrawFillRect(Vector2(menuPanelX, rowY), Vector2(5.0f, 38.0f),
-                          Vector4(1.0f, 0.85f, 0.2f, menuAlpha));
-        // 上下ボーダー
-        draw.DrawFillRect(Vector2(menuPanelX, rowY), Vector2(menuPanelW, 1.5f),
-                          Vector4(0.3f, 0.8f, 1.0f, 0.7f * menuAlpha));
-        draw.DrawFillRect(Vector2(menuPanelX, rowY + 36.5f), Vector2(menuPanelW, 1.5f),
-                          Vector4(0.3f, 0.8f, 1.0f, 0.7f * menuAlpha));
+        // 選択中クリスタルボタン背景
+        DrawButtonFrame(draw, Vector2(menuPanelX, rowY),
+                        Vector2(menuPanelW, 38.0f), true, menuAlpha);
 
         // カーソル記号
         draw.DrawMSDFString("▶", Vector2(menuPanelX + 10.0f, rowY + 7.0f), 18.5f,
@@ -1651,9 +1760,9 @@ void GameHUD::DrawTitleHUD(Draw &draw, const GameHUDContext &ctx) {
                             Vector4(1.0f, 0.96f, 0.5f, menuAlpha), true,
                             Vector4(0.05f, 0.15f, 0.3f, menuAlpha), 0.12f);
       } else {
-        // 非選択行背景（うっすら）
-        draw.DrawFillRect(Vector2(menuPanelX, rowY), Vector2(menuPanelW, 38.0f),
-                          Vector4(0.03f, 0.05f, 0.09f, 0.45f * menuAlpha));
+        // 非選択クリスタルボタン背景
+        DrawButtonFrame(draw, Vector2(menuPanelX, rowY),
+                        Vector2(menuPanelW, 38.0f), false, menuAlpha);
 
         // テキスト
         draw.DrawMSDFString(menuLabels[i], Vector2(menuPanelX + 28.0f, rowY + 8.0f), 17.5f,
@@ -1680,15 +1789,10 @@ void GameHUD::DrawTitleRankingModal(Draw &draw, const GameHUDContext &ctx) {
   draw.DrawFillRect(Vector2(0.0f, 0.0f), Vector2(screenWidth, screenHeight),
                     Vector4(0.0f, 0.0f, 0.0f, 0.80f));
 
-  // メインパネル
+  // メインパネル（ゴールド氷クリスタルフレーム）
   const Vector2 panelPos = {160.0f, 50.0f};
   const Vector2 panelSize = {960.0f, 580.0f};
-  draw.DrawFillRect(panelPos, panelSize, Vector4(0.05f, 0.08f, 0.14f, 0.96f));
-  // トップアクセントバー (ゴールド)
-  draw.DrawFillRect(panelPos, Vector2(panelSize.x, 4.0f), Vector4(1.0f, 0.85f, 0.2f, 1.0f));
-  // パネル外枠
-  draw.DrawFillRect(Vector2(panelPos.x, panelPos.y + panelSize.y - 2.0f), Vector2(panelSize.x, 2.0f),
-                    Vector4(0.2f, 0.4f, 0.6f, 0.8f));
+  DrawGoldPanel(draw, panelPos, panelSize, 1.0f, 36.0f);
 
   // モーダルタイトル
   const char *headerTitle = "★ オンラインランキング TOP 5 ★";
@@ -1704,9 +1808,8 @@ void GameHUD::DrawTitleRankingModal(Draw &draw, const GameHUDContext &ctx) {
   }
 
   // 区切り線
-  draw.DrawFillRect(Vector2(panelPos.x + 20.0f, panelPos.y + 68.0f),
-                    Vector2(panelSize.x - 40.0f, 1.5f),
-                    Vector4(0.3f, 0.45f, 0.65f, 0.7f));
+  DrawDivider(draw, Vector2(panelPos.x + 20.0f, panelPos.y + 68.0f),
+              panelSize.x - 40.0f, Vector4(1.0f, 0.86f, 0.35f, 0.85f));
 
   // 左列: 走行距離ランキング TOP 5
   const float col1X = panelPos.x + 40.0f;
@@ -1724,8 +1827,14 @@ void GameHUD::DrawTitleRankingModal(Draw &draw, const GameHUDContext &ctx) {
       float rowY = panelPos.y + 130.0f + i * 54.0f;
       Vector4 rowColor = (i == 0) ? Vector4(1.0f, 0.85f, 0.2f, 1.0f)
                                   : Vector4(0.85f, 0.92f, 1.0f, 0.9f);
-      draw.DrawFillRect(Vector2(col1X - 8.0f, rowY - 4.0f), Vector2(420.0f, 40.0f),
-                        Vector4(0.08f, 0.12f, 0.20f, 0.7f));
+      if (i == 0) {
+        DrawTintedCard(draw, Vector2(col1X - 8.0f, rowY - 4.0f),
+                       Vector2(420.0f, 40.0f),
+                       Vector4(1.0f, 0.85f, 0.25f, 0.95f), 0.90f, 12.0f);
+      } else {
+        DrawButtonFrame(draw, Vector2(col1X - 8.0f, rowY - 4.0f),
+                        Vector2(420.0f, 40.0f), false, 0.92f);
+      }
       draw.DrawMSDFString(rBuf, Vector2(col1X, rowY), 20.0f, rowColor, true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
     }
@@ -1751,8 +1860,14 @@ void GameHUD::DrawTitleRankingModal(Draw &draw, const GameHUDContext &ctx) {
       float rowY = panelPos.y + 130.0f + i * 54.0f;
       Vector4 rowColor = (i == 0) ? Vector4(1.0f, 0.85f, 0.2f, 1.0f)
                                   : Vector4(0.85f, 0.92f, 1.0f, 0.9f);
-      draw.DrawFillRect(Vector2(col2X - 8.0f, rowY - 4.0f), Vector2(420.0f, 40.0f),
-                        Vector4(0.08f, 0.12f, 0.20f, 0.7f));
+      if (i == 0) {
+        DrawTintedCard(draw, Vector2(col2X - 8.0f, rowY - 4.0f),
+                       Vector2(420.0f, 40.0f),
+                       Vector4(1.0f, 0.85f, 0.25f, 0.95f), 0.90f, 12.0f);
+      } else {
+        DrawButtonFrame(draw, Vector2(col2X - 8.0f, rowY - 4.0f),
+                        Vector2(420.0f, 40.0f), false, 0.92f);
+      }
       draw.DrawMSDFString(rBuf, Vector2(col2X, rowY), 20.0f, rowColor, true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
     }
@@ -1766,9 +1881,9 @@ void GameHUD::DrawTitleRankingModal(Draw &draw, const GameHUDContext &ctx) {
   bool isPad = GamePadInput::IsConnected();
   const char *returnGuide = isPad ? "[ Bボタン / Aボタン ] タイトルへ戻る"
                                   : "[ ESC / ENTER / SPACE ] タイトルへ戻る";
-  draw.DrawFillRect(Vector2(panelPos.x, panelPos.y + panelSize.y - 50.0f),
-                    Vector2(panelSize.x, 50.0f),
-                    Vector4(0.03f, 0.05f, 0.09f, 0.95f));
+  DrawControlsBarFrame(draw,
+                       Vector2(panelPos.x + 12.0f, panelPos.y + panelSize.y - 52.0f),
+                       Vector2(panelSize.x - 24.0f, 42.0f), 0.98f);
   draw.DrawMSDFString(returnGuide, Vector2(panelPos.x + (panelSize.x - 360.0f) * 0.5f, panelPos.y + panelSize.y - 38.0f), 18.0f,
                       Vector4(0.9f, 0.95f, 1.0f, 1.0f), true,
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
@@ -1783,12 +1898,10 @@ void GameHUD::DrawTitleHowToPlayModal(Draw &draw, const GameHUDContext &ctx) {
   draw.DrawFillRect(Vector2(0.0f, 0.0f), Vector2(screenWidth, screenHeight),
                     Vector4(0.0f, 0.0f, 0.0f, 0.80f));
 
-  // メインパネル
+  // メインパネル（氷クリスタルフレーム）
   const Vector2 panelPos = {180.0f, 60.0f};
   const Vector2 panelSize = {920.0f, 560.0f};
-  draw.DrawFillRect(panelPos, panelSize, Vector4(0.05f, 0.08f, 0.14f, 0.96f));
-  // トップアクセントバー (シアン)
-  draw.DrawFillRect(panelPos, Vector2(panelSize.x, 4.0f), Vector4(0.3f, 0.85f, 1.0f, 1.0f));
+  DrawIcePanel(draw, panelPos, panelSize, 1.0f, 36.0f);
 
   // モーダルタイトル
   draw.DrawMSDFString("=== あそびかた（ゲーム操作説明・ルール） ===",
@@ -1797,9 +1910,8 @@ void GameHUD::DrawTitleHowToPlayModal(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.10f);
 
   // 区切り線
-  draw.DrawFillRect(Vector2(panelPos.x + 20.0f, panelPos.y + 64.0f),
-                    Vector2(panelSize.x - 40.0f, 1.5f),
-                    Vector4(0.3f, 0.45f, 0.65f, 0.7f));
+  DrawDivider(draw, Vector2(panelPos.x + 20.0f, panelPos.y + 64.0f),
+              panelSize.x - 40.0f, Vector4(0.45f, 0.90f, 1.0f, 0.85f));
 
   // 説明コンテンツ
   struct HelpRow {
@@ -1823,9 +1935,9 @@ void GameHUD::DrawTitleHowToPlayModal(Draw &draw, const GameHUDContext &ctx) {
   bool isPad = GamePadInput::IsConnected();
   for (int i = 0; i < 5; i++) {
     float rowY = panelPos.y + 90.0f + i * 80.0f;
-    // 見出しバッジ
-    draw.DrawFillRect(Vector2(panelPos.x + 35.0f, rowY), Vector2(170.0f, 32.0f),
-                      Vector4(0.12f, 0.24f, 0.42f, 0.85f));
+    // 見出しバッジ（氷クリスタルバッジ）
+    DrawBadgeFrame(draw, Vector2(panelPos.x + 35.0f, rowY),
+                   Vector2(170.0f, 32.0f));
     draw.DrawMSDFString(rows[i].title, Vector2(panelPos.x + 45.0f, rowY + 5.0f), 19.0f,
                         Vector4(1.0f, 0.9f, 0.3f, 1.0f), true,
                         Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
@@ -1837,17 +1949,16 @@ void GameHUD::DrawTitleHowToPlayModal(Draw &draw, const GameHUDContext &ctx) {
                         Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
 
     // 行間下線
-    draw.DrawFillRect(Vector2(panelPos.x + 35.0f, rowY + 50.0f),
-                      Vector2(panelSize.x - 70.0f, 1.0f),
-                      Vector4(0.18f, 0.28f, 0.40f, 0.5f));
+    DrawDivider(draw, Vector2(panelPos.x + 35.0f, rowY + 50.0f),
+                panelSize.x - 70.0f, Vector4(0.40f, 0.72f, 0.95f, 0.55f), 8.0f);
   }
 
   // 下部フッター案内
   const char *returnGuide = isPad ? "[ Bボタン / Aボタン ] タイトルへ戻る"
                                   : "[ ESC / ENTER / SPACE ] タイトルへ戻る";
-  draw.DrawFillRect(Vector2(panelPos.x, panelPos.y + panelSize.y - 50.0f),
-                    Vector2(panelSize.x, 50.0f),
-                    Vector4(0.03f, 0.05f, 0.09f, 0.95f));
+  DrawControlsBarFrame(draw,
+                       Vector2(panelPos.x + 12.0f, panelPos.y + panelSize.y - 52.0f),
+                       Vector2(panelSize.x - 24.0f, 42.0f), 0.98f);
   draw.DrawMSDFString(returnGuide, Vector2(panelPos.x + (panelSize.x - 360.0f) * 0.5f, panelPos.y + panelSize.y - 38.0f), 18.0f,
                       Vector4(0.9f, 0.95f, 1.0f, 1.0f), true,
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
@@ -1861,15 +1972,10 @@ void GameHUD::DrawTitleAchievementsModal(Draw &draw, const GameHUDContext &ctx) 
   draw.DrawFillRect(Vector2(0.0f, 0.0f), Vector2(screenWidth, screenHeight),
                     Vector4(0.0f, 0.0f, 0.0f, 0.80f));
 
-  // メインパネル
+  // メインパネル（ゴールド氷クリスタルフレーム）
   const Vector2 panelPos = {120.0f, 45.0f};
   const Vector2 panelSize = {1040.0f, 610.0f};
-  draw.DrawFillRect(panelPos, panelSize, Vector4(0.05f, 0.08f, 0.14f, 0.96f));
-  // トップアクセントバー (ゴールド)
-  draw.DrawFillRect(panelPos, Vector2(panelSize.x, 4.0f), Vector4(1.0f, 0.85f, 0.2f, 1.0f));
-  // パネル外枠
-  draw.DrawFillRect(Vector2(panelPos.x, panelPos.y + panelSize.y - 2.0f), Vector2(panelSize.x, 2.0f),
-                    Vector4(0.2f, 0.4f, 0.6f, 0.8f));
+  DrawGoldPanel(draw, panelPos, panelSize, 1.0f, 36.0f);
 
   // モーダルタイトル
   const char *headerTitle = "★ 実績リスト（達成条件一覧） ★";
@@ -1914,9 +2020,8 @@ void GameHUD::DrawTitleAchievementsModal(Draw &draw, const GameHUDContext &ctx) 
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
 
   // 区切り線
-  draw.DrawFillRect(Vector2(panelPos.x + 20.0f, panelPos.y + 62.0f),
-                    Vector2(panelSize.x - 40.0f, 1.5f),
-                    Vector4(0.3f, 0.45f, 0.65f, 0.7f));
+  DrawDivider(draw, Vector2(panelPos.x + 20.0f, panelPos.y + 62.0f),
+              panelSize.x - 40.0f, Vector4(1.0f, 0.86f, 0.35f, 0.85f));
 
   // 2カラム × 5行 カードグリッド描画
   const float colWidth = 480.0f;
@@ -1943,35 +2048,17 @@ void GameHUD::DrawTitleAchievementsModal(Draw &draw, const GameHUDContext &ctx) 
 
     // レア度に応じた枠の色（コモン: 白 / レア: 緑 / スーパーレア: 紫 / シークレット: 金）
     Vector4 frameMainColor = Vector4(1.0f, 1.0f, 1.0f, 0.95f);
-    Vector4 frameSubColor = Vector4(0.90f, 0.92f, 0.95f, 0.85f);
-    Vector4 badgeBgColor = Vector4(0.18f, 0.22f, 0.30f, 0.90f);
     if (ach->GetRarity() == AchievementRarity::Rare) {
       frameMainColor = Vector4(0.20f, 0.95f, 0.35f, 0.95f);
-      frameSubColor = Vector4(0.18f, 0.85f, 0.30f, 0.85f);
-      badgeBgColor = Vector4(0.10f, 0.26f, 0.14f, 0.90f);
     } else if (ach->GetRarity() == AchievementRarity::SuperRare) {
       frameMainColor = Vector4(0.75f, 0.30f, 1.0f, 0.95f);
-      frameSubColor = Vector4(0.68f, 0.25f, 0.95f, 0.85f);
-      badgeBgColor = Vector4(0.22f, 0.10f, 0.32f, 0.90f);
     } else if (ach->GetRarity() == AchievementRarity::Secret) {
       frameMainColor = Vector4(1.0f, 0.84f, 0.0f, 0.95f);
-      frameSubColor = Vector4(1.0f, 0.65f, 0.15f, 0.85f);
-      badgeBgColor = Vector4(0.30f, 0.22f, 0.08f, 0.90f);
     }
 
-    // カード背景
-    draw.DrawFillRect(Vector2(cardX, cardY), Vector2(colWidth, cardHeight),
-                      Vector4(0.08f, 0.13f, 0.22f, 0.88f));
-
-    // カード外枠（左アクセントバー + 上・下・右枠線）
-    draw.DrawFillRect(Vector2(cardX, cardY), Vector2(4.0f, cardHeight),
-                      frameMainColor);
-    draw.DrawFillRect(Vector2(cardX, cardY), Vector2(colWidth, 2.0f),
-                      frameSubColor);
-    draw.DrawFillRect(Vector2(cardX, cardY + cardHeight - 2.0f), Vector2(colWidth, 2.0f),
-                      frameSubColor);
-    draw.DrawFillRect(Vector2(cardX + colWidth - 2.0f, cardY), Vector2(2.0f, cardHeight),
-                      frameSubColor);
+    // カード背景＆氷クリスタル外枠（レア度色ティント）
+    DrawTintedCard(draw, Vector2(cardX, cardY), Vector2(colWidth, cardHeight),
+                   frameMainColor, 0.92f, 14.0f);
 
     // 1行目左: 番号 + 実績タイトル（白文字）
     char titleBuf[128];
@@ -1988,10 +2075,8 @@ void GameHUD::DrawTitleAchievementsModal(Draw &draw, const GameHUDContext &ctx) 
     float badgeX = cardX + colWidth - badgeW - 12.0f;
     float badgeY = cardY + 9.0f;
 
-    draw.DrawFillRect(Vector2(badgeX, badgeY), Vector2(badgeW, 26.0f),
-                      badgeBgColor);
-    draw.DrawFillRect(Vector2(badgeX, badgeY), Vector2(badgeW, 1.5f),
-                      frameMainColor);
+    DrawTintedBadge(draw, Vector2(badgeX, badgeY), Vector2(badgeW, 26.0f),
+                    Vector4(1.0f, 1.0f, 1.0f, 0.92f), frameMainColor);
     draw.DrawMSDFString(rewardBuf, Vector2(badgeX + 10.0f, badgeY + 4.0f), 17.0f,
                         Vector4(1.0f, 1.0f, 1.0f, 1.0f), true,
                         Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
@@ -2010,9 +2095,9 @@ void GameHUD::DrawTitleAchievementsModal(Draw &draw, const GameHUDContext &ctx) 
       ? "[ 十字キー / Lスティック ] ページ切替      |      [ Bボタン / Aボタン ] タイトルへ戻る"
       : "[ ← → / A D / ↑ ↓ / W S ] ページ切替      |      [ ESC / ENTER / SPACE ] タイトルへ戻る";
 
-  draw.DrawFillRect(Vector2(panelPos.x, panelPos.y + panelSize.y - 50.0f),
-                    Vector2(panelSize.x, 50.0f),
-                    Vector4(0.03f, 0.05f, 0.09f, 0.95f));
+  DrawControlsBarFrame(draw,
+                       Vector2(panelPos.x + 12.0f, panelPos.y + panelSize.y - 52.0f),
+                       Vector2(panelSize.x - 24.0f, 42.0f), 0.98f);
   float guideW = tr ? tr->MeasureString(footerGuide, 17.5f).x : 680.0f;
   draw.DrawMSDFString(footerGuide,
                       Vector2(panelPos.x + (panelSize.x - guideW) * 0.5f, panelPos.y + panelSize.y - 36.0f),
@@ -2021,8 +2106,7 @@ void GameHUD::DrawTitleAchievementsModal(Draw &draw, const GameHUDContext &ctx) 
 }
 
 void GameHUD::DrawEditorHUD(Draw &draw, const GameHUDContext &ctx) {
-  draw.DrawFillRect(kEditorPanelPos, kEditorPanelSize,
-                    Vector4(0.04f, 0.06f, 0.1f, 0.8f));
+  DrawIcePanel(draw, kEditorPanelPos, kEditorPanelSize, 0.92f, 22.0f);
   char distBuf[64];
   snprintf(distBuf, sizeof(distBuf), "[EDITOR] 距離: %.1f m", ctx.currentDistance);
   draw.DrawMSDFString(distBuf, kEditorDistPos, kEditorDistFontSize,
@@ -2036,10 +2120,8 @@ void GameHUD::DrawEditorHUD(Draw &draw, const GameHUDContext &ctx) {
 }
 
 void GameHUD::DrawBadgeFPV(Draw &draw) {
-  draw.DrawFillRect(kFpvBadgePos, kFpvBadgeSize,
-                    Vector4(0.04f, 0.10f, 0.18f, 0.85f));
-  draw.DrawFillRect(kFpvBadgePos, Vector2(kFpvBorderWidth, kFpvBadgeSize.y),
-                    Vector4(0.3f, 0.85f, 1.0f, 1.0f));
+  DrawTintedCard(draw, kFpvBadgePos, kFpvBadgeSize,
+                 Vector4(0.35f, 0.88f, 1.0f, 1.0f), 0.92f, 10.0f);
   draw.DrawMSDFString("[F2] 1ST PERSON", Vector2(kFpvBadgePos.x + kFpvTextOffset.x, kFpvBadgePos.y + kFpvTextOffset.y), kFpvFontSize,
                       Vector4(0.4f, 0.9f, 1.0f, 1.0f), true,
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
@@ -2054,15 +2136,10 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
   draw.DrawFillRect(Vector2(0.0f, 0.0f), Vector2(screenWidth, screenHeight),
                     Vector4(0.0f, 0.0f, 0.0f, 0.82f));
 
-  // メインパネル
+  // メインパネル（氷クリスタルフレーム）
   const Vector2 panelPos = {280.0f, 65.0f};
   const Vector2 panelSize = {720.0f, 590.0f};
-  draw.DrawFillRect(panelPos, panelSize, Vector4(0.05f, 0.08f, 0.14f, 0.96f));
-  // トップアクセントバー (シアン)
-  draw.DrawFillRect(panelPos, Vector2(panelSize.x, 4.0f), Vector4(0.3f, 0.85f, 1.0f, 1.0f));
-  // ボトムボーダー
-  draw.DrawFillRect(Vector2(panelPos.x, panelPos.y + panelSize.y - 2.0f), Vector2(panelSize.x, 2.0f),
-                    Vector4(0.2f, 0.4f, 0.6f, 0.8f));
+  DrawIcePanel(draw, panelPos, panelSize, 1.0f, 34.0f);
 
   // モーダルタイトル
   draw.DrawMSDFString("=== 設定 (SETTINGS) ===",
@@ -2076,9 +2153,8 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.06f);
 
   // 区切り線
-  draw.DrawFillRect(Vector2(panelPos.x + 25.0f, panelPos.y + 82.0f),
-                    Vector2(panelSize.x - 50.0f, 1.5f),
-                    Vector4(0.3f, 0.45f, 0.65f, 0.7f));
+  DrawDivider(draw, Vector2(panelPos.x + 25.0f, panelPos.y + 82.0f),
+              panelSize.x - 50.0f, Vector4(0.45f, 0.90f, 1.0f, 0.85f));
 
   // 音量スライダー項目 (Master, BGM, SE)
   struct SoundOption {
@@ -2101,20 +2177,14 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
     bool isSelected = (ctx.settingsMenuIndex == i);
     float rowY = itemStartY + i * rowH;
 
-    // 行背景
+    // 行背景（クリスタルボタン枠）
+    DrawButtonFrame(draw, Vector2(contentX, rowY), Vector2(contentW, 60.0f),
+                    isSelected, 1.0f);
     if (isSelected) {
-      draw.DrawFillRect(Vector2(contentX, rowY), Vector2(contentW, 60.0f),
-                        Vector4(0.10f, 0.25f, 0.48f, 0.88f));
-      // 左アクセントバー (ゴールド)
-      draw.DrawFillRect(Vector2(contentX, rowY), Vector2(5.0f, 60.0f),
-                        Vector4(1.0f, 0.85f, 0.2f, 1.0f));
       // カーソル
       draw.DrawMSDFString("▶", Vector2(contentX + 12.0f, rowY + 11.0f), 18.0f,
                           Vector4(1.0f, 0.85f, 0.2f, 1.0f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.10f);
-    } else {
-      draw.DrawFillRect(Vector2(contentX, rowY), Vector2(contentW, 60.0f),
-                        Vector4(0.04f, 0.07f, 0.12f, 0.50f));
     }
 
     // ラベル & 説明
@@ -2126,29 +2196,16 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
                         Vector4(0.65f, 0.75f, 0.85f, 0.75f), true,
                         Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.06f);
 
-    // スライダーゲージバー
+    // スライダーゲージバー（氷クリスタルゲージ）
     const float barX = contentX + 380.0f;
     const float barY = rowY + 20.0f;
     const float barW = 180.0f;
     const float barH = 18.0f;
 
-    // スライダー背景溝
-    draw.DrawFillRect(Vector2(barX, barY), Vector2(barW, barH),
-                      Vector4(0.02f, 0.03f, 0.06f, 0.95f));
-    // スライダー枠
-    draw.DrawFillRect(Vector2(barX, barY), Vector2(barW, 1.5f), Vector4(0.3f, 0.45f, 0.65f, 0.7f));
-    draw.DrawFillRect(Vector2(barX, barY + barH - 1.5f), Vector2(barW, 1.5f), Vector4(0.3f, 0.45f, 0.65f, 0.7f));
-    draw.DrawFillRect(Vector2(barX, barY), Vector2(1.5f, barH), Vector4(0.3f, 0.45f, 0.65f, 0.7f));
-    draw.DrawFillRect(Vector2(barX + barW - 1.5f, barY), Vector2(1.5f, barH), Vector4(0.3f, 0.45f, 0.65f, 0.7f));
-
-    // ゲージフィル
-    float fillW = barW * std::clamp(soundOptions[i].value, 0.0f, 1.0f);
-    if (fillW > 0.0f) {
-      Vector4 fillCol = isSelected ? Vector4(0.2f, 0.85f, 1.0f, 0.95f)
-                                   : Vector4(0.2f, 0.55f, 0.8f, 0.8f);
-      draw.DrawFillRect(Vector2(barX + 2.0f, barY + 2.0f), Vector2((std::max)(0.0f, fillW - 4.0f), barH - 4.0f),
-                        fillCol);
-    }
+    Vector4 fillCol = isSelected ? Vector4(0.32f, 0.92f, 1.0f, 1.0f)
+                                 : Vector4(0.24f, 0.65f, 0.92f, 0.90f);
+    DrawGauge(draw, Vector2(barX, barY), Vector2(barW, barH),
+              soundOptions[i].value, fillCol, 1.0f);
 
     // パーセント数値表示 (例: ◀ 50% ▶)
     char pctBuf[32];
@@ -2169,17 +2226,12 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
     bool isGuideSelected = (ctx.settingsMenuIndex == 3);
     float guideRowY = itemStartY + 3 * rowH;
 
+    DrawButtonFrame(draw, Vector2(contentX, guideRowY), Vector2(contentW, 60.0f),
+                    isGuideSelected, 1.0f);
     if (isGuideSelected) {
-      draw.DrawFillRect(Vector2(contentX, guideRowY), Vector2(contentW, 60.0f),
-                        Vector4(0.10f, 0.25f, 0.48f, 0.88f));
-      draw.DrawFillRect(Vector2(contentX, guideRowY), Vector2(5.0f, 60.0f),
-                        Vector4(1.0f, 0.85f, 0.2f, 1.0f));
       draw.DrawMSDFString("▶", Vector2(contentX + 12.0f, guideRowY + 11.0f), 18.0f,
                           Vector4(1.0f, 0.85f, 0.2f, 1.0f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.10f);
-    } else {
-      draw.DrawFillRect(Vector2(contentX, guideRowY), Vector2(contentW, 60.0f),
-                        Vector4(0.04f, 0.07f, 0.12f, 0.50f));
     }
 
     draw.DrawMSDFString("アクションガイド線 (GUIDE LINE)", Vector2(contentX + 32.0f, guideRowY + 9.0f), 18.0f,
@@ -2190,24 +2242,21 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
                         Vector4(0.65f, 0.75f, 0.85f, 0.75f), true,
                         Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.06f);
 
-    // ON/OFF切り替えスイッチボタン表示
+    // ON/OFF切り替えスイッチボタン表示（氷クリスタルバッジ枠）
     const float btnX = contentX + 380.0f;
     const float btnY = guideRowY + 16.0f;
     const float btnW = 180.0f;
     const float btnH = 26.0f;
 
-    // ボタン背景
-    Vector4 btnBgCol = ctx.showActionGuideLines
-        ? (isGuideSelected ? Vector4(0.08f, 0.42f, 0.22f, 0.95f) : Vector4(0.05f, 0.26f, 0.14f, 0.80f))
-        : (isGuideSelected ? Vector4(0.40f, 0.12f, 0.12f, 0.95f) : Vector4(0.24f, 0.08f, 0.08f, 0.80f));
-    draw.DrawFillRect(Vector2(btnX, btnY), Vector2(btnW, btnH), btnBgCol);
-
-    // 枠線
-    Vector4 borderCol = isGuideSelected ? Vector4(1.0f, 0.85f, 0.2f, 1.0f) : Vector4(0.3f, 0.45f, 0.65f, 0.7f);
-    draw.DrawFillRect(Vector2(btnX, btnY), Vector2(btnW, 1.5f), borderCol);
-    draw.DrawFillRect(Vector2(btnX, btnY + btnH - 1.5f), Vector2(btnW, 1.5f), borderCol);
-    draw.DrawFillRect(Vector2(btnX, btnY), Vector2(1.5f, btnH), borderCol);
-    draw.DrawFillRect(Vector2(btnX + btnW - 1.5f, btnY), Vector2(1.5f, btnH), borderCol);
+    Vector4 btnBgTint = ctx.showActionGuideLines
+        ? Vector4(0.45f, 1.0f, 0.65f, isGuideSelected ? 0.98f : 0.85f)
+        : Vector4(1.0f, 0.45f, 0.45f, isGuideSelected ? 0.98f : 0.85f);
+    Vector4 borderCol = isGuideSelected
+        ? Vector4(1.0f, 0.88f, 0.28f, 1.0f)
+        : (ctx.showActionGuideLines ? Vector4(0.28f, 0.90f, 0.50f, 0.90f)
+                                    : Vector4(0.92f, 0.36f, 0.36f, 0.90f));
+    DrawTintedBadge(draw, Vector2(btnX, btnY), Vector2(btnW, btnH),
+                    btnBgTint, borderCol);
 
     // ON/OFF テキスト
     const char *stateStr = isGuideSelected
@@ -2238,11 +2287,9 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
     bool isSelected = (ctx.settingsMenuIndex == itemIdx);
     float rowY = actionStartY + i * actionRowH;
 
+    DrawButtonFrame(draw, Vector2(contentX, rowY), Vector2(contentW, 40.0f),
+                    isSelected, 1.0f);
     if (isSelected) {
-      draw.DrawFillRect(Vector2(contentX, rowY), Vector2(contentW, 40.0f),
-                        Vector4(0.10f, 0.25f, 0.48f, 0.88f));
-      draw.DrawFillRect(Vector2(contentX, rowY), Vector2(5.0f, 40.0f),
-                        Vector4(1.0f, 0.85f, 0.2f, 1.0f));
       draw.DrawMSDFString("▶", Vector2(contentX + 12.0f, rowY + 10.0f), 18.0f,
                           Vector4(1.0f, 0.85f, 0.2f, 1.0f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.10f);
@@ -2253,8 +2300,6 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
                           Vector4(0.4f, 0.95f, 1.0f, 0.95f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
     } else {
-      draw.DrawFillRect(Vector2(contentX, rowY), Vector2(contentW, 40.0f),
-                        Vector4(0.04f, 0.07f, 0.12f, 0.50f));
       draw.DrawMSDFString(actions[i].label, Vector2(contentX + 32.0f, rowY + 9.0f), 17.0f,
                           Vector4(0.8f, 0.85f, 0.92f, 0.8f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.06f);
@@ -2267,9 +2312,9 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
       ? "[ 十字キー / スティック ] 選択・変更    [ Aボタン ] 決定    [ Bボタン ] 保存して戻る"
       : "[ W / S / ↑ ↓ ] 項目選択    [ A / D / ← → ] 設定変更    [ ENTER / SPACE ] 決定    [ ESC ] 保存して戻る";
 
-  draw.DrawFillRect(Vector2(panelPos.x, panelPos.y + panelSize.y - 48.0f),
-                    Vector2(panelSize.x, 48.0f),
-                    Vector4(0.03f, 0.05f, 0.09f, 0.95f));
+  DrawControlsBarFrame(draw,
+                       Vector2(panelPos.x + 12.0f, panelPos.y + panelSize.y - 50.0f),
+                       Vector2(panelSize.x - 24.0f, 40.0f), 0.98f);
   float guideW = tr ? tr->MeasureString(footerGuide, 16.0f).x : 580.0f;
   draw.DrawMSDFString(footerGuide,
                       Vector2(panelPos.x + (panelSize.x - guideW) * 0.5f, panelPos.y + panelSize.y - 34.0f), 16.0f,

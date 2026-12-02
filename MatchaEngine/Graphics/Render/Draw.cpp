@@ -720,6 +720,41 @@ void Draw::DrawFillRect(const Vector2 &pos, const Vector2 &size,
   }
 }
 
+void Draw::DrawTexture2D(int textureHandle, const Vector2 &pos,
+                         const Vector2 &size, const Vector4 &color,
+                         const Vector2 &uvMin, const Vector2 &uvMax) {
+  if (textRenderer_ && commandList_ && textureHandle >= 0) {
+    Texture tex;
+    D3D12_GPU_DESCRIPTOR_HANDLE srv = tex.TextureData(textureHandle);
+    textRenderer_->DrawTexturedRect(commandList_, srv, pos, size, color, uvMin,
+                                    uvMax);
+  }
+}
+
+void Draw::DrawNineSlice(int textureHandle, const Vector2 &pos,
+                         const Vector2 &size, float borderScreen,
+                         float uvBorder, const Vector4 &color) {
+  DrawNineSlice(textureHandle, pos, size, borderScreen, borderScreen,
+                borderScreen, borderScreen, uvBorder, uvBorder, uvBorder,
+                uvBorder, color);
+}
+
+void Draw::DrawNineSlice(int textureHandle, const Vector2 &pos,
+                         const Vector2 &size, float borderLeft, float borderTop,
+                         float borderRight, float borderBottom,
+                         float uvBorderLeft, float uvBorderTop,
+                         float uvBorderRight, float uvBorderBottom,
+                         const Vector4 &color) {
+  if (textRenderer_ && commandList_ && textureHandle >= 0) {
+    Texture tex;
+    D3D12_GPU_DESCRIPTOR_HANDLE srv = tex.TextureData(textureHandle);
+    textRenderer_->DrawNineSlice(commandList_, srv, pos, size, borderLeft,
+                                 borderTop, borderRight, borderBottom,
+                                 uvBorderLeft, uvBorderTop, uvBorderRight,
+                                 uvBorderBottom, color);
+  }
+}
+
 void Draw::SetTextReferenceResolution(float width, float height) {
   if (textRenderer_) {
     textRenderer_->SetReferenceResolution(width, height);

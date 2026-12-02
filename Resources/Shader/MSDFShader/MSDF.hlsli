@@ -22,5 +22,6 @@ struct TextParams
     float32_t    boldness;     // 太さオフセット (0.0で標準、正で太く、負で細く)
     float32_t2   texSize;      // アトラス解像度 (例: 2048, 2048)
     float32_t    pxRange;      // MSDFのピクセル範囲 (通常 4.0f)
-    float32_t3   pad;          // 16バイトアライメント用パディング
+    float32_t    renderMode;   // 0.0: MSDFフォント/単色矩形, 1.0: RGBAテクスチャUI描画
+    float32_t2   pad;          // 16バイトアライメント用パディング
 };
