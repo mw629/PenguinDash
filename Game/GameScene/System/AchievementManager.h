@@ -19,6 +19,8 @@ struct AchievementNotification {
   float scoreReward = 0.0f;
   AchievementRarity rarity = AchievementRarity::Common;
   float timer = 0.0f;                           // 経過時間 (秒)
+  float currentY = 0.0f;                        // 現在の描画Y座標（スライド追従用）
+  bool isPositionInitialized = false;           // Y座標の初期化済みフラグ
   static constexpr float kDuration = 3.5f;      // 表示継続時間
   static constexpr float kFadeDuration = 0.35f; // フェード時間
 };
@@ -139,8 +141,18 @@ private:
   void TriggerUnlock(Achievement *ach, ScoreManager *scoreManager);
 
 private:
+  // 通知パネルのレイアウト定数（画面右上：1レーン・ボスHP関連HUDより下に縦積み表示）
+  static constexpr float kToastPanelWidth = 440.0f;
+  static constexpr float kToastPanelHeight = 65.0f;
+  static constexpr float kToastPanelSpacing = 14.0f;
+  static constexpr float kToastPanelStepY = kToastPanelHeight + kToastPanelSpacing;
+  static constexpr float kToastBaseX = 1280.0f - kToastPanelWidth - 20.0f; // 右端から20pxマージン (x = 820.0f)
+  static constexpr float kToastBaseY = 165.0f;                             // 1レーン・ボスHP関連HUDより下の位置 (y = 165.0f)
+  static constexpr size_t kMaxVisibleNotifications = 5;                    // 同時表示する最大数（操作ガイドバーと重ならない上限）
+
   std::vector<std::unique_ptr<Achievement>> achievements_;
-  std::deque<AchievementNotification> notifications_;
+  std::vector<AchievementNotification> activeNotifications_;
+  std::deque<AchievementNotification> pendingNotifications_;
   float totalScoreEarned_ = 0.0f;
 
   // 実績解除通知UIテクスチャ

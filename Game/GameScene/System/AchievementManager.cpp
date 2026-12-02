@@ -12,7 +12,8 @@ AchievementManager::AchievementManager() = default;
 
 void AchievementManager::Initialize() {
   achievements_.clear();
-  notifications_.clear();
+  activeNotifications_.clear();
+  pendingNotifications_.clear();
   totalScoreEarned_ = 0.0f;
 
   Texture tex;
@@ -311,12 +312,43 @@ void AchievementManager::Update(float deltaTime, const AchievementContext &ctx,
     }
   }
 
-  // 2. 通知キューのタイマー更新（現在表示中の先頭通知のみタイマーを進め、完了後に順次ポップ）
-  if (!notifications_.empty()) {
-    auto &currentNotif = notifications_.front();
-    currentNotif.timer += deltaTime;
-    if (currentNotif.timer >= AchievementNotification::kDuration) {
-      notifications_.pop_front();
+  // 2. 表示中の全通知のタイマーを更新し、表示終了したものを削除
+  for (auto it = activeNotifications_.begin(); it != activeNotifications_.end();) {
+    it->timer += deltaTime;
+    if (it->timer >= AchievementNotification::kDuration) {
+      it = activeNotifications_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+
+  // 3. 表示枠に空きがあれば待機キューから順次追加
+  while (activeNotifications_.size() < kMaxVisibleNotifications &&
+         !pendingNotifications_.empty()) {
+    AchievementNotification nextNotif = std::move(pendingNotifications_.front());
+    pendingNotifications_.pop_front();
+    nextNotif.timer = 0.0f;
+    float targetY =
+        kToastBaseY + static_cast<float>(activeNotifications_.size()) * kToastPanelStepY;
+    if (!activeNotifications_.empty()) {
+      targetY = (std::max)(targetY, activeNotifications_.back().currentY + kToastPanelStepY);
+    }
+    nextNotif.currentY = targetY;
+    nextNotif.isPositionInitialized = true;
+    activeNotifications_.push_back(std::move(nextNotif));
+  }
+
+  // 4. 上の通知が消えた際に下の通知が滑らかに上へ詰まるようY座標を補間
+  constexpr float kSlideFollowSpeed = 12.0f;
+  float followFactor = 1.0f - std::exp(-kSlideFollowSpeed * (std::max)(0.0f, deltaTime));
+  for (size_t i = 0; i < activeNotifications_.size(); ++i) {
+    auto &notif = activeNotifications_[i];
+    float targetY = kToastBaseY + static_cast<float>(i) * kToastPanelStepY;
+    if (!notif.isPositionInitialized) {
+      notif.currentY = targetY;
+      notif.isPositionInitialized = true;
+    } else {
+      notif.currentY += (targetY - notif.currentY) * followFactor;
     }
   }
 }
@@ -337,7 +369,7 @@ void AchievementManager::TriggerUnlock(Achievement *ach,
   // 解除SEの再生
   SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
 
-  // 通知ポップアップをキューに追加
+  // 通知ポップアップを追加（同時表示上限未満なら即座に下へ並べて表示、超過分は待機キューへ）
   AchievementNotification notif;
   notif.id = ach->GetId();
   notif.title = ach->GetTitle();
@@ -345,7 +377,18 @@ void AchievementManager::TriggerUnlock(Achievement *ach,
   notif.scoreReward = ach->GetScoreReward();
   notif.rarity = ach->GetRarity();
   notif.timer = 0.0f;
-  notifications_.push_back(notif);
+  if (activeNotifications_.size() < kMaxVisibleNotifications) {
+    float targetY =
+        kToastBaseY + static_cast<float>(activeNotifications_.size()) * kToastPanelStepY;
+    if (!activeNotifications_.empty()) {
+      targetY = (std::max)(targetY, activeNotifications_.back().currentY + kToastPanelStepY);
+    }
+    notif.currentY = targetY;
+    notif.isPositionInitialized = true;
+    activeNotifications_.push_back(std::move(notif));
+  } else {
+    pendingNotifications_.push_back(std::move(notif));
+  }
 }
 
 bool AchievementManager::Unlock(const std::string &id,
@@ -402,84 +445,87 @@ void AchievementManager::Reset() {
   for (auto &ach : achievements_) {
     ach->Reset();
   }
-  notifications_.clear();
+  activeNotifications_.clear();
+  pendingNotifications_.clear();
   totalScoreEarned_ = 0.0f;
 }
 
 void AchievementManager::DrawUI(Draw &draw) {
-  if (notifications_.empty())
+  if (activeNotifications_.empty())
     return;
 
-  // 最新の通知を画面右上（1レーン表示・ボスHPより下）にアニメーション付きで表示
-  const auto &notif = notifications_.front();
+  // 表示中の全通知を画面右上（1レーン表示・ボスHPより下）に重ならないよう縦に並べて描画
+  for (size_t i = 0; i < activeNotifications_.size(); ++i) {
+    const auto &notif = activeNotifications_[i];
 
-  // フェードイン / フェードアウトの計算
-  float alpha = 1.0f;
-  float offsetY = 0.0f;
-  if (notif.timer < AchievementNotification::kFadeDuration) {
-    float t = notif.timer / AchievementNotification::kFadeDuration;
-    alpha = t;
-    offsetY = (1.0f - t) * -15.0f; // 上からスライドイン
-  } else if (notif.timer > AchievementNotification::kDuration -
-                               AchievementNotification::kFadeDuration) {
-    float t = (AchievementNotification::kDuration - notif.timer) /
-              AchievementNotification::kFadeDuration;
-    alpha = t;
-    offsetY = (1.0f - t) * -15.0f; // 上へスライドアウト
+    // フェードイン / フェードアウト（右からのスライドイン・右へのスライドアウトで上下の重なりを防止）
+    float alpha = 1.0f;
+    float offsetX = 0.0f;
+    if (notif.timer < AchievementNotification::kFadeDuration) {
+      float t = std::clamp(notif.timer / AchievementNotification::kFadeDuration, 0.0f, 1.0f);
+      float easeOut = 1.0f - (1.0f - t) * (1.0f - t);
+      alpha = t;
+      offsetX = (1.0f - easeOut) * 30.0f;
+    } else if (notif.timer > AchievementNotification::kDuration -
+                                 AchievementNotification::kFadeDuration) {
+      float t = std::clamp((AchievementNotification::kDuration - notif.timer) /
+                               AchievementNotification::kFadeDuration,
+                           0.0f, 1.0f);
+      float easeIn = t * t;
+      alpha = t;
+      offsetX = (1.0f - easeIn) * 30.0f;
+    }
+
+    float panelY = notif.isPositionInitialized
+                       ? notif.currentY
+                       : (kToastBaseY + static_cast<float>(i) * kToastPanelStepY);
+    Vector2 panelPos = {kToastBaseX + offsetX, panelY};
+    Vector2 panelSize = {kToastPanelWidth, kToastPanelHeight};
+
+    // レア度に応じた枠の色（コモン: 白 / レア: 緑 / スーパーレア: 紫 / シークレット: 金）
+    Vector4 borderMainColor = Vector4(0.92f, 0.97f, 1.0f, alpha);
+    if (notif.rarity == AchievementRarity::Rare) {
+      borderMainColor = Vector4(0.20f, 0.95f, 0.35f, alpha);
+    } else if (notif.rarity == AchievementRarity::SuperRare) {
+      borderMainColor = Vector4(0.75f, 0.30f, 1.0f, alpha);
+    } else if (notif.rarity == AchievementRarity::Secret) {
+      borderMainColor = Vector4(1.0f, 0.84f, 0.0f, alpha); // ゴールド
+    }
+
+    // 氷クリスタル通知パネル背景＆レア度カラー枠（9スライス）
+    constexpr float kOutset = 3.0f;
+    Vector2 drawPos(panelPos.x - kOutset, panelPos.y - kOutset);
+    Vector2 drawSize(panelSize.x + kOutset * 2.0f, panelSize.y + kOutset * 2.0f);
+    if (toastBgTexture_ >= 0) {
+      draw.DrawNineSlice(toastBgTexture_, drawPos, drawSize, 14.0f, 0.125f,
+                         Vector4(1.0f, 1.0f, 1.0f, 0.95f * alpha));
+    }
+    if (toastFrameTexture_ >= 0) {
+      draw.DrawNineSlice(toastFrameTexture_, drawPos, drawSize, 14.0f, 0.125f,
+                         borderMainColor);
+    }
+
+    // テキスト1行目: ★ 実績解除！ [タイトル] (+500 pt) ★（白文字、シークレットは特別な冠表記）
+    char titleBuf[128];
+    const char *prefix = (notif.rarity == AchievementRarity::Secret) ? "★ シークレット実績解除！" : "★ 実績解除！";
+    if (notif.scoreReward > 0.0f) {
+      snprintf(titleBuf, sizeof(titleBuf), "%s [%s]  +%.0f pt",
+               prefix, notif.title.c_str(), notif.scoreReward);
+    } else {
+      snprintf(titleBuf, sizeof(titleBuf), "%s [%s]",
+               prefix, notif.title.c_str());
+    }
+
+    draw.DrawMSDFString(titleBuf, Vector2(panelPos.x + 16.0f, panelPos.y + 12.0f),
+                        19.0f, Vector4(1.0f, 1.0f, 1.0f, alpha), true,
+                        Vector4(0.0f, 0.05f, 0.15f, 0.85f * alpha), 0.08f);
+
+    // テキスト2行目: 説明文（白文字）
+    draw.DrawMSDFString(notif.description.c_str(),
+                        Vector2(panelPos.x + 16.0f, panelPos.y + 38.0f), 15.0f,
+                        Vector4(1.0f, 1.0f, 1.0f, 0.95f * alpha), true,
+                        Vector4(0.0f, 0.05f, 0.15f, 0.75f * alpha), 0.08f);
   }
-
-  // パネル配置（画面右上：1レーン表示[下端61px]・ボスHPバー[下端106px]・反撃チャンス警告[下端156px]より下）
-  constexpr float kPanelWidth = 440.0f;
-  constexpr float kPanelHeight = 65.0f;
-  constexpr float kBaseX = 1280.0f - kPanelWidth - 20.0f; // 右端から20pxマージン (x = 820.0f)
-  constexpr float kBaseY = 165.0f;                         // 1レーン・ボスHP関連HUDより下の位置 (y = 165.0f)
-
-  Vector2 panelPos = {kBaseX, kBaseY + offsetY};
-  Vector2 panelSize = {kPanelWidth, kPanelHeight};
-
-  // レア度に応じた枠の色（コモン: 白 / レア: 緑 / スーパーレア: 紫 / シークレット: 金）
-  Vector4 borderMainColor = Vector4(0.92f, 0.97f, 1.0f, alpha);
-  if (notif.rarity == AchievementRarity::Rare) {
-    borderMainColor = Vector4(0.20f, 0.95f, 0.35f, alpha);
-  } else if (notif.rarity == AchievementRarity::SuperRare) {
-    borderMainColor = Vector4(0.75f, 0.30f, 1.0f, alpha);
-  } else if (notif.rarity == AchievementRarity::Secret) {
-    borderMainColor = Vector4(1.0f, 0.84f, 0.0f, alpha); // ゴールド
-  }
-
-  // 氷クリスタル通知パネル背景＆レア度カラー枠（9スライス）
-  constexpr float kOutset = 3.0f;
-  Vector2 drawPos(panelPos.x - kOutset, panelPos.y - kOutset);
-  Vector2 drawSize(panelSize.x + kOutset * 2.0f, panelSize.y + kOutset * 2.0f);
-  if (toastBgTexture_ >= 0) {
-    draw.DrawNineSlice(toastBgTexture_, drawPos, drawSize, 14.0f, 0.125f,
-                       Vector4(1.0f, 1.0f, 1.0f, 0.95f * alpha));
-  }
-  if (toastFrameTexture_ >= 0) {
-    draw.DrawNineSlice(toastFrameTexture_, drawPos, drawSize, 14.0f, 0.125f,
-                       borderMainColor);
-  }
-
-  // テキスト1行目: ★ 実績解除！ [タイトル] (+500 pt) ★（白文字、シークレットは特別な冠表記）
-  char titleBuf[128];
-  const char *prefix = (notif.rarity == AchievementRarity::Secret) ? "★ シークレット実績解除！" : "★ 実績解除！";
-  if (notif.scoreReward > 0.0f) {
-    snprintf(titleBuf, sizeof(titleBuf), "%s [%s]  +%.0f pt",
-             prefix, notif.title.c_str(), notif.scoreReward);
-  } else {
-    snprintf(titleBuf, sizeof(titleBuf), "%s [%s]",
-             prefix, notif.title.c_str());
-  }
-
-  draw.DrawMSDFString(titleBuf, Vector2(panelPos.x + 16.0f, panelPos.y + 12.0f),
-                      19.0f, Vector4(1.0f, 1.0f, 1.0f, alpha), true,
-                      Vector4(0.0f, 0.05f, 0.15f, 0.85f * alpha), 0.08f);
-
-  // テキスト2行目: 説明文（白文字）
-  draw.DrawMSDFString(notif.description.c_str(),
-                      Vector2(panelPos.x + 16.0f, panelPos.y + 38.0f), 15.0f,
-                      Vector4(1.0f, 1.0f, 1.0f, 0.95f * alpha), true,
-                      Vector4(0.0f, 0.05f, 0.15f, 0.75f * alpha), 0.08f);
 }
 
 void AchievementManager::ImGui(const AchievementContext &ctx,
