@@ -418,10 +418,9 @@ MsdfGlyphBitmap MsdfGenerator::GenerateGlyph(uint32_t codepoint, float glyphSize
             float sign = (totalWinding != 0) ? 1.0f : -1.0f;
 
             // R, G, B 各チャンネルごとの最短距離を計算
-            float minDistR = (std::numeric_limits<float>::max)();
-            float minDistG = (std::numeric_limits<float>::max)();
-            float minDistB = (std::numeric_limits<float>::max)();
-            float minDistAll = (std::numeric_limits<float>::max)();
+            constexpr float kMaxFloat = (std::numeric_limits<float>::max)();
+            float minDist[3] = { kMaxFloat, kMaxFloat, kMaxFloat };
+            float minDistAll = kMaxFloat;
 
             for (const auto& contour : contours) {
                 for (const auto& seg : contour.segments) {
@@ -429,44 +428,26 @@ MsdfGlyphBitmap MsdfGenerator::GenerateGlyph(uint32_t codepoint, float glyphSize
                     float dSq = seg.DistanceSq(pt, t);
                     if (dSq < minDistAll) minDistAll = dSq;
 
-                    if (ColorHasChannel(seg.color, 0)) { // Red
-                        if (dSq < minDistR) minDistR = dSq;
-                    }
-                    if (ColorHasChannel(seg.color, 1)) { // Green
-                        if (dSq < minDistG) minDistG = dSq;
-                    }
-                    if (ColorHasChannel(seg.color, 2)) { // Blue
-                        if (dSq < minDistB) minDistB = dSq;
+                    for (int ch = 0; ch < 3; ++ch) {
+                        if (ColorHasChannel(seg.color, ch) && dSq < minDist[ch]) {
+                            minDist[ch] = dSq;
+                        }
                     }
                 }
             }
 
-            // セグメントに特定チャンネルの色が含まれない場合、全セグメント最短距離にフォールバック
-            if (minDistR == (std::numeric_limits<float>::max)()) minDistR = minDistAll;
-            if (minDistG == (std::numeric_limits<float>::max)()) minDistG = minDistAll;
-            if (minDistB == (std::numeric_limits<float>::max)()) minDistB = minDistAll;
-
-            float distR = std::sqrt(minDistR);
-            float distG = std::sqrt(minDistG);
-            float distB = std::sqrt(minDistB);
-
-            // 符号付き距離 (ピクセル単位)
-            float sdR = sign * distR;
-            float sdG = sign * distG;
-            float sdB = sign * distB;
-
-            // [0, 1] に正規化 (0.5が輪郭境界)
-            float normR = std::clamp(kMidDistance + sdR / pxRange, 0.0f, 1.0f);
-            float normG = std::clamp(kMidDistance + sdG / pxRange, 0.0f, 1.0f);
-            float normB = std::clamp(kMidDistance + sdB / pxRange, 0.0f, 1.0f);
+            // [0, 1] に正規化 (0.5が輪郭境界)、未検出チャンネルは全セグメント最短距離にフォールバック
+            float norm[3];
+            int pixelIdx = (y * width + x) * 4;
+            for (int ch = 0; ch < 3; ++ch) {
+                float d = (minDist[ch] == kMaxFloat) ? minDistAll : minDist[ch];
+                float sd = sign * std::sqrt(d);
+                norm[ch] = std::clamp(kMidDistance + sd / pxRange, 0.0f, 1.0f);
+                result.pixels[pixelIdx + ch] = static_cast<uint8_t>(norm[ch] * kByteColorScale + kRoundOffset);
+            }
 
             // 通常のSDF (3チャンネルの中央値)
-            float medianVal = (std::max)((std::min)(normR, normG), (std::min)((std::max)(normR, normG), normB));
-
-            int pixelIdx = (y * width + x) * 4;
-            result.pixels[pixelIdx + 0] = static_cast<uint8_t>(normR * kByteColorScale + kRoundOffset);
-            result.pixels[pixelIdx + 1] = static_cast<uint8_t>(normG * kByteColorScale + kRoundOffset);
-            result.pixels[pixelIdx + 2] = static_cast<uint8_t>(normB * kByteColorScale + kRoundOffset);
+            float medianVal = (std::max)((std::min)(norm[0], norm[1]), (std::min)((std::max)(norm[0], norm[1]), norm[2]));
             result.pixels[pixelIdx + 3] = static_cast<uint8_t>(medianVal * kByteColorScale + kRoundOffset);
         }
     }

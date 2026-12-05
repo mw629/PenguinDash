@@ -1,4 +1,4 @@
-﻿#include "TestScene.h"
+#include "TestScene.h"
 #include "Graphics/Render/Draw.h"
 #include "../../Editer/EditorManager.h"
 #include <imgui.h>
@@ -268,11 +268,8 @@ void TestScene::Update() {
 
 	if (Input::PushKey(DIK_SPACE)||GamePadInput::PushButton(XINPUT_GAMEPAD_A)) {
 		isSneaking_ = !isSneaking_;
-		if (isSneaking_) {
-			animation_->SetAnimation("sneakWalk", 1.0f);
-		} else {
-			animation_->SetAnimation("walk", 1.0f);
-		}
+		static constexpr const char* kAnimNames[2] = { "walk", "sneakWalk" };
+		animation_->SetAnimation(kAnimNames[isSneaking_ ? 1 : 0], 1.0f);
 	}
 
 	if (Input::PressKey(DIK_D) || Input::PressKey(DIK_RIGHT)) moveDirection.x += 1.0f;

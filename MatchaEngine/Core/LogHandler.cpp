@@ -1,10 +1,12 @@
 #include "LogHandler.h"
-#include <iostream>
-#include <fstream>
-#include <sstream>
-#include <chrono>
-#include <mutex>
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <fstream>
+#include <iostream>
+#include <mutex>
+#include <sstream>
+#include <unordered_map>
 #include <comdef.h>
 #include <crtdbg.h>
 #include <d3d12.h>
@@ -50,30 +52,33 @@ namespace {
 	}
 
 	std::string GetExceptionCodeString(DWORD code) {
-		switch (code) {
-		case EXCEPTION_ACCESS_VIOLATION:         return "EXCEPTION_ACCESS_VIOLATION (0xC0000005)";
-		case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:    return "EXCEPTION_ARRAY_BOUNDS_EXCEEDED (0xC000008C)";
-		case EXCEPTION_BREAKPOINT:               return "EXCEPTION_BREAKPOINT (0x80000003)";
-		case EXCEPTION_DATATYPE_MISALIGNMENT:    return "EXCEPTION_DATATYPE_MISALIGNMENT (0x80000002)";
-		case EXCEPTION_FLT_DENORMAL_OPERAND:     return "EXCEPTION_FLT_DENORMAL_OPERAND (0xC000008D)";
-		case EXCEPTION_FLT_DIVIDE_BY_ZERO:       return "EXCEPTION_FLT_DIVIDE_BY_ZERO (0xC000008E)";
-		case EXCEPTION_FLT_INEXACT_RESULT:       return "EXCEPTION_FLT_INEXACT_RESULT (0xC000008F)";
-		case EXCEPTION_FLT_INVALID_OPERATION:    return "EXCEPTION_FLT_INVALID_OPERATION (0xC0000090)";
-		case EXCEPTION_FLT_OVERFLOW:             return "EXCEPTION_FLT_OVERFLOW (0xC0000091)";
-		case EXCEPTION_FLT_STACK_CHECK:          return "EXCEPTION_FLT_STACK_CHECK (0xC0000092)";
-		case EXCEPTION_FLT_UNDERFLOW:            return "EXCEPTION_FLT_UNDERFLOW (0xC0000093)";
-		case EXCEPTION_ILLEGAL_INSTRUCTION:      return "EXCEPTION_ILLEGAL_INSTRUCTION (0xC000001D)";
-		case EXCEPTION_IN_PAGE_ERROR:            return "EXCEPTION_IN_PAGE_ERROR (0xC0000006)";
-		case EXCEPTION_INT_DIVIDE_BY_ZERO:       return "EXCEPTION_INT_DIVIDE_BY_ZERO (0xC0000094)";
-		case EXCEPTION_INT_OVERFLOW:             return "EXCEPTION_INT_OVERFLOW (0xC0000095)";
-		case EXCEPTION_INVALID_DISPOSITION:      return "EXCEPTION_INVALID_DISPOSITION (0xC0000026)";
-		case EXCEPTION_NONCONTINUABLE_EXCEPTION: return "EXCEPTION_NONCONTINUABLE_EXCEPTION (0xC0000025)";
-		case EXCEPTION_PRIV_INSTRUCTION:         return "EXCEPTION_PRIV_INSTRUCTION (0xC0000096)";
-		case EXCEPTION_SINGLE_STEP:              return "EXCEPTION_SINGLE_STEP (0x80000004)";
-		case EXCEPTION_STACK_OVERFLOW:           return "EXCEPTION_STACK_OVERFLOW (0xC00000FD)";
-		case 0xE06D7363:                         return "C++ Exception (0xE06D7363)";
-		default:                                 return std::format("Unknown Exception (0x{:08X})", code);
+		static const std::unordered_map<DWORD, const char*> kExceptionCodeNames = {
+			{ EXCEPTION_ACCESS_VIOLATION,         "EXCEPTION_ACCESS_VIOLATION (0xC0000005)" },
+			{ EXCEPTION_ARRAY_BOUNDS_EXCEEDED,    "EXCEPTION_ARRAY_BOUNDS_EXCEEDED (0xC000008C)" },
+			{ EXCEPTION_BREAKPOINT,               "EXCEPTION_BREAKPOINT (0x80000003)" },
+			{ EXCEPTION_DATATYPE_MISALIGNMENT,    "EXCEPTION_DATATYPE_MISALIGNMENT (0x80000002)" },
+			{ EXCEPTION_FLT_DENORMAL_OPERAND,     "EXCEPTION_FLT_DENORMAL_OPERAND (0xC000008D)" },
+			{ EXCEPTION_FLT_DIVIDE_BY_ZERO,       "EXCEPTION_FLT_DIVIDE_BY_ZERO (0xC000008E)" },
+			{ EXCEPTION_FLT_INEXACT_RESULT,       "EXCEPTION_FLT_INEXACT_RESULT (0xC000008F)" },
+			{ EXCEPTION_FLT_INVALID_OPERATION,    "EXCEPTION_FLT_INVALID_OPERATION (0xC0000090)" },
+			{ EXCEPTION_FLT_OVERFLOW,             "EXCEPTION_FLT_OVERFLOW (0xC0000091)" },
+			{ EXCEPTION_FLT_STACK_CHECK,          "EXCEPTION_FLT_STACK_CHECK (0xC0000092)" },
+			{ EXCEPTION_FLT_UNDERFLOW,            "EXCEPTION_FLT_UNDERFLOW (0xC0000093)" },
+			{ EXCEPTION_ILLEGAL_INSTRUCTION,      "EXCEPTION_ILLEGAL_INSTRUCTION (0xC000001D)" },
+			{ EXCEPTION_IN_PAGE_ERROR,            "EXCEPTION_IN_PAGE_ERROR (0xC0000006)" },
+			{ EXCEPTION_INT_DIVIDE_BY_ZERO,       "EXCEPTION_INT_DIVIDE_BY_ZERO (0xC0000094)" },
+			{ EXCEPTION_INT_OVERFLOW,             "EXCEPTION_INT_OVERFLOW (0xC0000095)" },
+			{ EXCEPTION_INVALID_DISPOSITION,      "EXCEPTION_INVALID_DISPOSITION (0xC0000026)" },
+			{ EXCEPTION_NONCONTINUABLE_EXCEPTION, "EXCEPTION_NONCONTINUABLE_EXCEPTION (0xC0000025)" },
+			{ EXCEPTION_PRIV_INSTRUCTION,         "EXCEPTION_PRIV_INSTRUCTION (0xC0000096)" },
+			{ EXCEPTION_SINGLE_STEP,              "EXCEPTION_SINGLE_STEP (0x80000004)" },
+			{ EXCEPTION_STACK_OVERFLOW,           "EXCEPTION_STACK_OVERFLOW (0xC00000FD)" },
+			{ 0xE06D7363,                         "C++ Exception (0xE06D7363)" },
+		};
+		if (auto it = kExceptionCodeNames.find(code); it != kExceptionCodeNames.end()) {
+			return it->second;
 		}
+		return std::format("Unknown Exception (0x{:08X})", code);
 	}
 }
 
@@ -255,13 +260,11 @@ std::string GetStackTraceFromContext(const CONTEXT* context, int maxFrames) {
 }
 
 void LogMessage(LogLevel level, const std::string& message, const std::source_location& loc) {
-	const char* levelStr = "INFO";
-	switch (level) {
-	case LogLevel::Info:    levelStr = "INFO"; break;
-	case LogLevel::Warning: levelStr = "WARN"; break;
-	case LogLevel::Error:   levelStr = "ERROR"; break;
-	case LogLevel::Fatal:   levelStr = "FATAL"; break;
-	}
+	static constexpr std::array<const char*, 4> kLogLevelNames = {
+		"INFO", "WARN", "ERROR", "FATAL"
+	};
+	const size_t levelIdx = static_cast<size_t>(level);
+	const char* levelStr = (levelIdx < kLogLevelNames.size()) ? kLogLevelNames[levelIdx] : "INFO";
 
 	std::filesystem::path p(loc.file_name());
 	std::string filename = p.filename().string();
@@ -299,17 +302,19 @@ std::string FormatHResult(HRESULT hr) {
 	std::wstring wstr(errMsg ? errMsg : L"");
 	std::string desc = ConvertString(wstr);
 
-	std::string dxgiName = "";
-	switch (hr) {
-	case DXGI_ERROR_DEVICE_REMOVED:        dxgiName = "DXGI_ERROR_DEVICE_REMOVED: "; break;
-	case DXGI_ERROR_DEVICE_HUNG:           dxgiName = "DXGI_ERROR_DEVICE_HUNG: "; break;
-	case DXGI_ERROR_DEVICE_RESET:          dxgiName = "DXGI_ERROR_DEVICE_RESET: "; break;
-	case DXGI_ERROR_DRIVER_INTERNAL_ERROR: dxgiName = "DXGI_ERROR_DRIVER_INTERNAL_ERROR: "; break;
-	case DXGI_ERROR_INVALID_CALL:          dxgiName = "DXGI_ERROR_INVALID_CALL: "; break;
-	case E_INVALIDARG:                     dxgiName = "E_INVALIDARG: "; break;
-	case E_OUTOFMEMORY:                    dxgiName = "E_OUTOFMEMORY: "; break;
-	case E_FAIL:                           dxgiName = "E_FAIL: "; break;
-	default: break;
+	static const std::unordered_map<HRESULT, const char*> kHResultNames = {
+		{ DXGI_ERROR_DEVICE_REMOVED,        "DXGI_ERROR_DEVICE_REMOVED: " },
+		{ DXGI_ERROR_DEVICE_HUNG,           "DXGI_ERROR_DEVICE_HUNG: " },
+		{ DXGI_ERROR_DEVICE_RESET,          "DXGI_ERROR_DEVICE_RESET: " },
+		{ DXGI_ERROR_DRIVER_INTERNAL_ERROR, "DXGI_ERROR_DRIVER_INTERNAL_ERROR: " },
+		{ DXGI_ERROR_INVALID_CALL,          "DXGI_ERROR_INVALID_CALL: " },
+		{ E_INVALIDARG,                     "E_INVALIDARG: " },
+		{ E_OUTOFMEMORY,                    "E_OUTOFMEMORY: " },
+		{ E_FAIL,                           "E_FAIL: " },
+	};
+	const char* dxgiName = "";
+	if (auto it = kHResultNames.find(hr); it != kHResultNames.end()) {
+		dxgiName = it->second;
 	}
 
 	return std::format("0x{:08X} ({}{})", static_cast<uint32_t>(hr), dxgiName, desc);
@@ -361,7 +366,10 @@ LONG WINAPI ExportDump(EXCEPTION_POINTERS* exception) {
 		if (code == EXCEPTION_ACCESS_VIOLATION && exception->ExceptionRecord->NumberParameters >= 2) {
 			ULONG_PTR accessType = exception->ExceptionRecord->ExceptionInformation[0];
 			ULONG_PTR targetAddr = exception->ExceptionRecord->ExceptionInformation[1];
-			std::string op = (accessType == 0) ? "Read from" : (accessType == 1 ? "Write to" : "Execute at");
+			static constexpr std::array<const char*, 3> kAccessOps = {
+				"Read from", "Write to", "Execute at"
+			};
+			const char* op = kAccessOps[(accessType < 2) ? static_cast<size_t>(accessType) : 2];
 			report += std::format("Violation Detail: Attempted to {} address 0x{:016X}{}\n",
 				op, targetAddr, (targetAddr < 0x10000 ? " (Null pointer dereference!)" : ""));
 		}

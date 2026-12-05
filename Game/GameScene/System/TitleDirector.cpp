@@ -85,12 +85,20 @@ void TitleDirector::UpdateCountdown(float dt) {
   if (activeTimer >= 0.0f) {
     int currentStep = static_cast<int>(activeTimer / kCountdownStepDuration);
     if (currentStep != lastCountStep_) {
-      if (currentStep >= 0 && currentStep <= 2) {
-        // 「3」「2」「1」のカウント音
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet, 1.2f);
-      } else if (currentStep == 3 && lastCountStep_ < 3) {
-        // 「GO!」のスタート音
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::Start, 1.4f);
+      struct CountdownStepSe {
+        SoundManager::SE se;
+        float volume;
+      };
+      static constexpr CountdownStepSe kStepSeTable[4] = {
+          {SoundManager::SE::ItemGet, 1.2f}, // 0: 3
+          {SoundManager::SE::ItemGet, 1.2f}, // 1: 2
+          {SoundManager::SE::ItemGet, 1.2f}, // 2: 1
+          {SoundManager::SE::Start, 1.4f},   // 3: GO!
+      };
+      if (currentStep >= 0 && currentStep < 4 &&
+          (currentStep < 3 || lastCountStep_ < 3)) {
+        const auto &stepSe = kStepSeTable[currentStep];
+        SoundManager::GetInstance()->PlaySE(stepSe.se, stepSe.volume);
       }
       lastCountStep_ = currentStep;
     }
@@ -281,17 +289,16 @@ void TitleDirector::CheckCollisions(Player *player,
     AABB obstacleAABB = obstacle->GetColliderAABB();
 
     if (Collision::CheckAABB(playerAABB, obstacleAABB)) {
-      if (obstacle->GetType() == Obstacle::Type::Bonus) {
-        obstacle->OnBlowAway();
-        if (scoreManager) {
-          scoreManager->AddBonusEnemyHit();
-        }
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::BonusHit);
-      } else {
-        // 通常の障害物に接触してもゲームオーバーにせず吹き飛ばす
-        obstacle->OnBlowAway();
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::BarrierBreak);
+      const bool isBonus = (obstacle->GetType() == Obstacle::Type::Bonus);
+      obstacle->OnBlowAway();
+      if (isBonus && scoreManager) {
+        scoreManager->AddBonusEnemyHit();
       }
+      static constexpr SoundManager::SE kHitSeTable[2] = {
+          SoundManager::SE::BarrierBreak,
+          SoundManager::SE::BonusHit,
+      };
+      SoundManager::GetInstance()->PlaySE(kHitSeTable[isBonus ? 1 : 0]);
     }
   }
 }

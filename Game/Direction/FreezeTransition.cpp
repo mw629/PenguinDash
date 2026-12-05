@@ -188,6 +188,15 @@ void FreezeTransition::Update(float deltaTime) {
     }
 }
 
+namespace {
+constexpr Vector4 kSparklePalette[4] = {
+    { 1.0f, 1.0f, 1.0f, 1.0f },  // 純白の閃光
+    { 0.72f, 0.94f, 1.0f, 1.0f }, // シアン
+    { 0.88f, 0.97f, 1.0f, 1.0f }, // クリスタルガラス
+    { 0.95f, 1.0f, 1.0f, 1.0f },  // プリズムシルバー
+};
+} // namespace
+
 void FreezeTransition::Draw(class Draw& draw) {
     if (phase_ == Phase::None || phase_ == Phase::Finished) {
         return;
@@ -195,29 +204,25 @@ void FreezeTransition::Draw(class Draw& draw) {
 
     D3D12_GPU_DESCRIPTOR_HANDLE surfSrv = textureManager_->TextureData(texSurfaceHandle_);
 
-    if (phase_ == Phase::Freezing) {
-        if (freezePostEffect_) {
-            draw.DrawPostEffect(surfSrv, "FreezeShader", freezePostEffect_.get(), {0}, BlendMode::kBlendModeNormal);
-        }
+    struct PhaseRenderSpec {
+        const char* shaderName;
+        PostEffect* effect;
+    };
+    const PhaseRenderSpec kPhaseSpecs[2] = {
+        { "FreezeShader", freezePostEffect_.get() },
+        { "ShatterShader", shatterPostEffect_.get() },
+    };
+    const auto& spec = kPhaseSpecs[(phase_ == Phase::Freezing) ? 0 : 1];
 
-        // 氷晶スパークルの描画
-        for (const auto& sp : sparkles_) {
-            Vector4 col = sp.color;
-            col.w *= sp.alpha;
-            draw.DrawFillRect(sp.pos, { sp.size, sp.size }, col);
-        }
+    if (spec.effect) {
+        draw.DrawPostEffect(surfSrv, spec.shaderName, spec.effect, {0}, BlendMode::kBlendModeNormal);
     }
-    else if (phase_ == Phase::Cracking || phase_ == Phase::Shattering) {
-        if (shatterPostEffect_) {
-            draw.DrawPostEffect(surfSrv, "ShatterShader", shatterPostEffect_.get(), {0}, BlendMode::kBlendModeNormal);
-        }
 
-        // 飛び散る氷粉ダイヤモンドダスト (ガラス微粉末)
-        for (const auto& sp : sparkles_) {
-            Vector4 col = sp.color;
-            col.w *= sp.alpha;
-            draw.DrawFillRect(sp.pos, { sp.size, sp.size }, col);
-        }
+    // 氷晶スパークル / 飛び散る氷粉ダイヤモンドダストの描画
+    for (const auto& sp : sparkles_) {
+        Vector4 col = sp.color;
+        col.w *= sp.alpha;
+        draw.DrawFillRect(sp.pos, { sp.size, sp.size }, col);
     }
 }
 
@@ -240,17 +245,7 @@ void FreezeTransition::EmitSparkles(const Vector2& center, int count, float minS
         sp.life = 0.0f;
         sp.maxLife = randLife(rng);
         sp.alpha = 1.0f;
-
-        // キラキラ光る純白〜クリスタルシアン〜シルバー (鋭いガラスの反射光)
-        if (i % 4 == 0) {
-            sp.color = { 1.0f, 1.0f, 1.0f, 1.0f }; // 純白の閃光
-        } else if (i % 4 == 1) {
-            sp.color = { 0.72f, 0.94f, 1.0f, 1.0f }; // シアン
-        } else if (i % 4 == 2) {
-            sp.color = { 0.88f, 0.97f, 1.0f, 1.0f }; // クリスタルガラス
-        } else {
-            sp.color = { 0.95f, 1.0f, 1.0f, 1.0f }; // プリズムシルバー
-        }
+        sp.color = kSparklePalette[i % 4];
 
         sparkles_.push_back(sp);
     }
@@ -273,17 +268,7 @@ void FreezeTransition::EmitGlassCascade(int count) {
         sp.life = 0.0f;
         sp.maxLife = randLife(rng);
         sp.alpha = 1.0f;
-
-        // キラキラ光る純白〜クリスタルシアン〜シルバー
-        if (i % 4 == 0) {
-            sp.color = { 1.0f, 1.0f, 1.0f, 1.0f }; // 純白
-        } else if (i % 4 == 1) {
-            sp.color = { 0.72f, 0.94f, 1.0f, 1.0f }; // シアン
-        } else if (i % 4 == 2) {
-            sp.color = { 0.88f, 0.97f, 1.0f, 1.0f }; // クリスタルガラス
-        } else {
-            sp.color = { 0.95f, 1.0f, 1.0f, 1.0f }; // プリズムシルバー
-        }
+        sp.color = kSparklePalette[i % 4];
 
         sparkles_.push_back(sp);
     }

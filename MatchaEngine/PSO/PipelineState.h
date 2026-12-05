@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <d3d12.h>
 
 enum BlendMode {
@@ -20,24 +21,27 @@ enum CullMode {
 	kCullNum,
 };
 
+struct CullModeInfo {
+	const char* name;
+	D3D12_CULL_MODE d3d12Mode;
+};
+
+inline constexpr std::array<CullModeInfo, kCullNum> kCullModeTable = {{
+	{ "kCullModeNone",  D3D12_CULL_MODE_NONE },
+	{ "kCullModeFront", D3D12_CULL_MODE_FRONT },
+	{ "kCullModeBack",  D3D12_CULL_MODE_BACK },
+}};
+
 inline const char* CullModeToString(CullMode mode)
 {
-	switch (mode) {
-	case kCullModeNone: return "kCullModeNone";
-	case kCullModeFront: return "kCullModeFront";
-	case kCullModeBack: return "kCullModeBack";
-	default: return "UnknownCullMode";
-	}
+	const size_t idx = static_cast<size_t>(mode);
+	return (idx < kCullModeTable.size()) ? kCullModeTable[idx].name : "UnknownCullMode";
 }
 
 inline D3D12_CULL_MODE ToD3D12CullMode(CullMode mode)
 {
-	switch (mode) {
-	case kCullModeNone: return D3D12_CULL_MODE_NONE;
-	case kCullModeFront: return D3D12_CULL_MODE_FRONT;
-	case kCullModeBack: return D3D12_CULL_MODE_BACK;
-	default: return D3D12_CULL_MODE_BACK;
-	}
+	const size_t idx = static_cast<size_t>(mode);
+	return (idx < kCullModeTable.size()) ? kCullModeTable[idx].d3d12Mode : D3D12_CULL_MODE_BACK;
 }
 
 
@@ -91,19 +95,24 @@ struct PipelineConfig {
 	// Rasterizer Default
 	D3D12_CULL_MODE cullMode = D3D12_CULL_MODE_NONE;
 	D3D12_FILL_MODE fillMode = D3D12_FILL_MODE_SOLID;
+
+	// Primitive Topology Default
+	D3D12_PRIMITIVE_TOPOLOGY_TYPE primitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+};
+
+inline constexpr std::array<const char*, kBlendNum> kBlendModeNames = {
+	"kBlendModeNone",
+	"kBlendModeNormal",
+	"kBlendModeAdd",
+	"kBlendModeSubtract",
+	"kBlendModeMultiply",
+	"kBlendModeScreen",
 };
 
 inline const char* BlendModeToString(BlendMode mode)
 {
-	switch (mode) {
-	case kBlendModeNone: return "kBlendModeNone";
-	case kBlendModeNormal: return "kBlendModeNormal";
-	case kBlendModeAdd: return "kBlendModeAdd";
-	case kBlendModeSubtract: return "kBlendModeSubtract";
-	case kBlendModeMultiply: return "kBlendModeMultiply";
-	case kBlendModeScreen: return "kBlendModeScreen";
-	default: return "UnknownBlendMode";
-	}
+	const size_t idx = static_cast<size_t>(mode);
+	return (idx < kBlendModeNames.size()) ? kBlendModeNames[idx] : "UnknownBlendMode";
 }
 
 class BlendState

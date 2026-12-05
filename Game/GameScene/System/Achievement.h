@@ -1,7 +1,8 @@
 #pragma once
-#include <string>
+#include <VariableTypes.h>
 #include <functional>
 #include <memory>
+#include <string>
 
 /// <summary>
 /// 実績のレア度
@@ -12,6 +13,21 @@ enum class AchievementRarity {
     SuperRare,  // スーパーレア（紫枠）
     Secret      // シークレット（金枠・実績一覧非表示）
 };
+
+/// <summary>
+/// レア度ごとの表示メタデータ（名称・枠色・ImGui色・通知プレフィックス）
+/// </summary>
+struct AchievementRarityMeta {
+    const char* name;
+    Vector4 borderColor;
+    Vector4 imguiColor;
+    const char* unlockPrefix;
+};
+
+/// <summary>
+/// レア度に対応するメタデータをテーブルから取得
+/// </summary>
+const AchievementRarityMeta& GetAchievementRarityMeta(AchievementRarity rarity);
 
 /// <summary>
 /// 実績の判定に必要なゲーム情報コンテキスト

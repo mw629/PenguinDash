@@ -12,6 +12,211 @@
 
 namespace {
 
+struct CutinPlateConfig {
+  Vector2 pos;
+  Vector2 size;
+  Vector4 tint;
+  Vector4 accentTint;
+  const char *text;
+  Vector2 textOffset;
+  float fontSize;
+  Vector4 textColor;
+  Vector4 outlineColor;
+  float outlineWidth;
+  float outlineSoftness;
+};
+
+struct CutinSpeedLineConfig {
+  bool isVertical;
+  int count;
+  float start;
+  float step;
+  float waveAmp;
+  Vector4 accentColor;
+};
+
+struct CutinThemeConfig {
+  const char *texturePath;
+  const char *fallbackTexturePath;
+  const char *buttonLabel;
+  const char *displayName;
+
+  // 上下帯カラー
+  Vector4 topBarColor;
+  Vector4 bottomBarColor;
+  Vector4 accentLineColor;
+
+  // 紙吹雪の速度係数 (vx = speed*(cosX*cos + sinX*sin), vy = speed*(cosY*cos + sinY*sin) + biasY)
+  float shardCosX;
+  float shardSinX;
+  float shardCosY;
+  float shardSinY;
+  float shardBiasY;
+  std::array<Vector4, 4> shardPalette;
+
+  // モーション設定
+  float angleSign;          // +1: 右上がり, -1: 左上がり, 0: 水平
+  Vector2 slideStartAbsPos; // 絶対開始座標（マスク=1の軸のみ使用）
+  Vector2 slideStartMask;   // 1.0fの軸で絶対開始座標へ補間
+  Vector2 holdDrift;
+  Vector2 exitMove;
+  Vector2 exitScaleAxis;
+  Vector2 eyeGlintOffset;
+
+  // 背景・集中線・切断ライン
+  Vector3 dimRgb;
+  CutinSpeedLineConfig speedLine;
+
+  // 上下バナーとサブティッカー
+  CutinPlateConfig topPlate;
+  CutinPlateConfig bottomPlate;
+  const char *subTickerText;
+  Vector2 subTickerPos;
+  Vector4 subTickerColor;
+};
+
+constexpr std::array<CutinThemeConfig, 3> kCutinThemes = {{
+    // CutinType::Score
+    {
+        "Resources/Texture/RankingCutin_Score.png",
+        "Resources/Texture/RankingCutin.png",
+        "スコア1位カットイン再生",
+        "スコア1位 (Score)",
+        {1.0f, 0.72f, 0.12f, 0.98f},
+        {0.10f, 0.12f, 0.20f, 0.95f},
+        {0.95f, 0.22f, 0.25f, 1.0f},
+        1.0f, 0.0f, 0.0f, -1.0f, 40.0f,
+        {{
+            {1.0f, 0.78f, 0.15f, 0.98f},
+            {0.95f, 0.22f, 0.25f, 0.95f},
+            {0.20f, 0.85f, 0.45f, 0.95f},
+            {1.0f, 1.0f, 1.0f, 0.95f},
+        }},
+        1.0f,
+        {-570.0f, 0.0f}, {1.0f, 0.0f},
+        {15.0f, 0.0f},
+        {1600.0f, 0.0f},
+        {0.1f, 0.0f},
+        {35.0f, -75.0f},
+        {0.06f, 0.02f, 0.04f},
+        {false, 7, 60.0f, 95.0f, 6.0f, {1.0f, 0.40f, 0.65f, 0.35f}},
+        {
+            {45.0f, 52.0f}, {500.0f, 70.0f},
+            {1.0f, 0.74f, 0.14f, 0.98f}, {0.98f, 0.28f, 0.28f, 0.95f},
+            "★ スコア最高記録更新!! ★",
+            {22.0f, 15.0f}, 36.0f,
+            {1.0f, 1.0f, 1.0f, 1.0f}, {0.12f, 0.14f, 0.22f, 1.0f}, 0.18f, 0.14f,
+        },
+        {
+            {720.0f, 592.0f}, {510.0f, 64.0f},
+            {0.12f, 0.15f, 0.26f, 0.98f}, {1.0f, 0.76f, 0.18f, 0.98f},
+            "HIGH SCORE No.1 // スコア第1位",
+            {22.0f, 16.0f}, 28.0f,
+            {1.0f, 0.92f, 0.35f, 1.0f}, {0.95f, 0.22f, 0.25f, 1.0f}, 0.16f, 0.12f,
+        },
+        ">>> SCORE RECORD BREAKER >>>",
+        {55.0f, 132.0f},
+        {1.0f, 0.88f, 0.3f, 0.95f},
+    },
+    // CutinType::Distance
+    {
+        "Resources/Texture/RankingCutin_Distance.png",
+        nullptr,
+        "走行距離1位カットイン再生",
+        "走行距離1位 (Distance)",
+        {0.15f, 0.72f, 0.98f, 0.95f},
+        {0.06f, 0.14f, 0.24f, 0.95f},
+        {0.25f, 0.98f, 0.70f, 1.0f},
+        -1.0f, 0.0f, 0.0f, -1.0f, 40.0f,
+        {{
+            {0.20f, 0.78f, 1.0f, 0.95f},
+            {0.30f, 0.98f, 0.75f, 0.95f},
+            {1.0f, 0.92f, 0.35f, 0.95f},
+            {1.0f, 1.0f, 1.0f, 0.90f},
+        }},
+        -1.0f,
+        {1850.0f, 0.0f}, {1.0f, 0.0f},
+        {-15.0f, 0.0f},
+        {-1600.0f, 0.0f},
+        {0.1f, 0.0f},
+        {-105.0f, -55.0f},
+        {0.02f, 0.04f, 0.07f},
+        {false, 7, 60.0f, 95.0f, 6.0f, {0.15f, 0.75f, 1.0f, 0.35f}},
+        {
+            {715.0f, 52.0f}, {520.0f, 70.0f},
+            {0.18f, 0.74f, 1.0f, 0.98f}, {0.32f, 1.0f, 0.78f, 0.98f},
+            "★ 走行距離 最高記録更新!! ★",
+            {18.0f, 15.0f}, 34.0f,
+            {1.0f, 1.0f, 1.0f, 1.0f}, {0.05f, 0.20f, 0.35f, 1.0f}, 0.18f, 0.14f,
+        },
+        {
+            {45.0f, 592.0f}, {520.0f, 64.0f},
+            {0.08f, 0.18f, 0.28f, 0.98f}, {0.24f, 0.92f, 0.76f, 0.98f},
+            "MAX DISTANCE No.1 // 走行距離第1位",
+            {20.0f, 16.0f}, 26.0f,
+            {0.45f, 0.98f, 0.88f, 1.0f}, {0.08f, 0.45f, 0.80f, 1.0f}, 0.16f, 0.12f,
+        },
+        "<<< DISTANCE RECORD BREAKER <<<",
+        {860.0f, 132.0f},
+        {0.40f, 0.95f, 0.85f, 0.95f},
+    },
+    // CutinType::Double
+    {
+        "Resources/Texture/RankingCutin_Double.png",
+        nullptr,
+        "ダブル1位カットイン再生",
+        "ダブル1位 (Double Champion)",
+        {1.0f, 0.82f, 0.15f, 0.98f},
+        {0.18f, 0.05f, 0.25f, 0.95f},
+        {1.0f, 0.32f, 0.75f, 1.0f},
+        0.0f, 1.5f, 1.0f, 0.0f, 0.0f,
+        {{
+            {1.0f, 0.85f, 0.20f, 0.98f},
+            {0.95f, 0.25f, 0.45f, 0.95f},
+            {0.25f, 0.85f, 1.0f, 0.95f},
+            {1.0f, 1.0f, 1.0f, 0.95f},
+        }},
+        0.0f,
+        {0.0f, -450.0f}, {0.0f, 1.0f},
+        {0.0f, 15.0f},
+        {0.0f, 1000.0f},
+        {0.0f, 0.1f},
+        {0.0f, -80.0f},
+        {0.05f, 0.02f, 0.06f},
+        {true, 9, 80.0f, 140.0f, 8.0f, {1.0f, 0.82f, 0.20f, 0.40f}},
+        {
+            {310.0f, 42.0f}, {660.0f, 70.0f},
+            {1.0f, 0.82f, 0.18f, 0.98f}, {1.0f, 0.34f, 0.78f, 0.98f},
+            "★ スコア＆走行距離 両方最高記録更新!! ★",
+            {22.0f, 16.0f}, 32.0f,
+            {1.0f, 1.0f, 1.0f, 1.0f}, {0.35f, 0.10f, 0.25f, 1.0f}, 0.18f, 0.14f,
+        },
+        {
+            {290.0f, 594.0f}, {700.0f, 64.0f},
+            {0.22f, 0.07f, 0.30f, 0.98f}, {1.0f, 0.84f, 0.22f, 0.98f},
+            "★ SCORE No.1  &  DISTANCE No.1  2冠達成!! ★",
+            {42.0f, 15.0f}, 28.0f,
+            {1.0f, 0.95f, 0.35f, 1.0f}, {0.95f, 0.25f, 0.70f, 1.0f}, 0.16f, 0.12f,
+        },
+        nullptr,
+        {0.0f, 0.0f},
+        {1.0f, 1.0f, 1.0f, 1.0f},
+    },
+}};
+
+constexpr std::array<const char *, 5> kStateNames = {
+    "Inactive", "FlashAndSlash", "BannerHold", "SlashExit", "Finished",
+};
+
+size_t ToTypeIndex(RankingCutinEffect::CutinType type) {
+  size_t idx = static_cast<size_t>(type);
+  return (idx < kCutinThemes.size()) ? idx : 0;
+}
+
+const CutinThemeConfig &GetThemeConfig(RankingCutinEffect::CutinType type) {
+  return kCutinThemes[ToTypeIndex(type)];
+}
+
 float EaseOutExpo(float t) {
   return (t >= 1.0f) ? 1.0f : 1.0f - std::pow(2.0f, -10.0f * t);
 }
@@ -23,40 +228,25 @@ float EaseOutBack(float t, float s = 1.70158f) {
 } // namespace
 
 Sprite *RankingCutinEffect::GetCurrentCutinSprite() {
-  switch (currentType_) {
-  case CutinType::Score:
-    return scoreCutinSprite_ ? scoreCutinSprite_.get() : nullptr;
-  case CutinType::Distance:
-    return distanceCutinSprite_ ? distanceCutinSprite_.get() : nullptr;
-  case CutinType::Double:
-    return doubleCutinSprite_ ? doubleCutinSprite_.get() : nullptr;
-  default:
-    return scoreCutinSprite_ ? scoreCutinSprite_.get() : nullptr;
-  }
+  const auto &sp = cutinSprites_[ToTypeIndex(currentType_)];
+  return sp ? sp.get() : nullptr;
 }
 
 void RankingCutinEffect::Initialize(Texture *texture) {
   if (!texture)
     return;
 
-  // テクスチャの読み込み（PNG形式のみ）
-  scoreTextureHandle_ =
-      texture->CreateTexture("Resources/Texture/RankingCutin_Score.png");
-  if (scoreTextureHandle_ < 0) {
-    scoreTextureHandle_ =
-        texture->CreateTexture("Resources/Texture/RankingCutin.png");
-  }
-
-  distanceTextureHandle_ =
-      texture->CreateTexture("Resources/Texture/RankingCutin_Distance.png");
-  if (distanceTextureHandle_ < 0) {
-    distanceTextureHandle_ = scoreTextureHandle_;
-  }
-
-  doubleTextureHandle_ =
-      texture->CreateTexture("Resources/Texture/RankingCutin_Double.png");
-  if (doubleTextureHandle_ < 0) {
-    doubleTextureHandle_ = scoreTextureHandle_;
+  // テクスチャの読み込み（テーブル駆動）
+  for (size_t i = 0; i < kCutinTypeCount; ++i) {
+    const auto &theme = kCutinThemes[i];
+    int handle = texture->CreateTexture(theme.texturePath);
+    if (handle < 0 && theme.fallbackTexturePath) {
+      handle = texture->CreateTexture(theme.fallbackTexturePath);
+    }
+    if (handle < 0 && i > 0) {
+      handle = cutinTextureHandles_[0];
+    }
+    cutinTextureHandles_[i] = handle;
   }
 
   // 単色スプライト用の共通白テクスチャ & カットインバナーUIテクスチャ
@@ -87,9 +277,9 @@ void RankingCutinEffect::Initialize(Texture *texture) {
     return sp;
   };
 
-  scoreCutinSprite_ = createSprite(scoreTextureHandle_);
-  distanceCutinSprite_ = createSprite(distanceTextureHandle_);
-  doubleCutinSprite_ = createSprite(doubleTextureHandle_);
+  for (size_t i = 0; i < kCutinTypeCount; ++i) {
+    cutinSprites_[i] = createSprite(cutinTextureHandles_[i]);
+  }
 
   // 上下スラッシュ帯（白テクスチャを色付け）
   auto createSlantBar = [&](int texHandle, const Vector2 &size,
@@ -131,24 +321,12 @@ void RankingCutinEffect::Trigger(CutinType type) {
   isSoundPlayedHold_ = false;
   isSoundPlayedExit_ = false;
 
-  // 上下帯のテーマカラー設定
+  // 上下帯のテーマカラー設定（テーブル参照）
   if (topBarSprite_ && bottomBarSprite_ && accentLineSprite_) {
-    if (currentType_ == CutinType::Score) {
-      // アーケードゴールド & パイロットレッド
-      topBarSprite_->GetMaterial()->SetColor({1.0f, 0.72f, 0.12f, 0.98f});
-      bottomBarSprite_->GetMaterial()->SetColor({0.10f, 0.12f, 0.20f, 0.95f});
-      accentLineSprite_->GetMaterial()->SetColor({0.95f, 0.22f, 0.25f, 1.0f});
-    } else if (currentType_ == CutinType::Distance) {
-      // パステルスカイブルー & ミント
-      topBarSprite_->GetMaterial()->SetColor({0.15f, 0.72f, 0.98f, 0.95f});
-      bottomBarSprite_->GetMaterial()->SetColor({0.06f, 0.14f, 0.24f, 0.95f});
-      accentLineSprite_->GetMaterial()->SetColor({0.25f, 0.98f, 0.70f, 1.0f});
-    } else {
-      // 究極のゴールド & ネオンピンク
-      topBarSprite_->GetMaterial()->SetColor({1.0f, 0.82f, 0.15f, 0.98f});
-      bottomBarSprite_->GetMaterial()->SetColor({0.18f, 0.05f, 0.25f, 0.95f});
-      accentLineSprite_->GetMaterial()->SetColor({1.0f, 0.32f, 0.75f, 1.0f});
-    }
+    const auto &theme = GetThemeConfig(currentType_);
+    topBarSprite_->GetMaterial()->SetColor(theme.topBarColor);
+    bottomBarSprite_->GetMaterial()->SetColor(theme.bottomBarColor);
+    accentLineSprite_->GetMaterial()->SetColor(theme.accentLineColor);
   }
 
   SpawnShards();
@@ -179,6 +357,8 @@ void RankingCutinEffect::SpawnShards() {
   shards_.clear();
   shards_.reserve(32);
 
+  const auto &theme = GetThemeConfig(currentType_);
+
   // かわいい紙吹雪・キラキラスパークルパーティクル
   for (int i = 0; i < 28; ++i) {
     ShardParticle s;
@@ -186,16 +366,12 @@ void RankingCutinEffect::SpawnShards() {
              360.0f + static_cast<float>((std::rand() % 400) - 200)};
     float speed = 80.0f + static_cast<float>(std::rand() % 260);
     float angle = -0.5f + static_cast<float>(std::rand() % 100) * 0.01f;
-    if (currentType_ == CutinType::Score) {
-      // 左から右へカットインするため右方向へ舞う
-      s.velocity = {speed * std::cos(angle), -speed * std::sin(angle) + 40.0f};
-    } else if (currentType_ == CutinType::Distance) {
-      // 右から左へカットインするため左方向へ舞う
-      s.velocity = {-speed * std::cos(angle), -speed * std::sin(angle) + 40.0f};
-    } else {
-      // 上から下へカットインするため下方向・放射状に舞う
-      s.velocity = {speed * std::sin(angle) * 1.5f, speed * std::cos(angle)};
-    }
+    float cosA = std::cos(angle);
+    float sinA = std::sin(angle);
+    s.velocity = {
+        speed * (theme.shardCosX * cosA + theme.shardSinX * sinA),
+        speed * (theme.shardCosY * cosA + theme.shardSinY * sinA) +
+            theme.shardBiasY};
     s.rotation = static_cast<float>(std::rand() % 314) * 0.02f;
     s.rotSpeed = (std::rand() % 2 == 0 ? 1.0f : -1.0f) *
                  (1.5f + static_cast<float>(std::rand() % 4));
@@ -205,35 +381,7 @@ void RankingCutinEffect::SpawnShards() {
     s.maxLife = 1.3f + static_cast<float>(std::rand() % 10) * 0.08f;
     s.floatPhase = static_cast<float>(std::rand() % 314) * 0.02f;
 
-    int colType = std::rand() % 4;
-    if (currentType_ == CutinType::Score) {
-      if (colType == 0)
-        s.color = {1.0f, 0.78f, 0.15f, 0.98f}; // ゴールドコイン
-      else if (colType == 1)
-        s.color = {0.95f, 0.22f, 0.25f, 0.95f}; // ルビーレッド（マフラー色）
-      else if (colType == 2)
-        s.color = {0.20f, 0.85f, 0.45f, 0.95f}; // エメラルドグリーン
-      else
-        s.color = {1.0f, 1.0f, 1.0f, 0.95f}; // ダイヤモンドホワイト
-    } else if (currentType_ == CutinType::Distance) {
-      if (colType == 0)
-        s.color = {0.20f, 0.78f, 1.0f, 0.95f}; // スカイブルー
-      else if (colType == 1)
-        s.color = {0.30f, 0.98f, 0.75f, 0.95f}; // ミント
-      else if (colType == 2)
-        s.color = {1.0f, 0.92f, 0.35f, 0.95f}; // スターイエロー
-      else
-        s.color = {1.0f, 1.0f, 1.0f, 0.90f}; // ピュアホワイト
-    } else {
-      if (colType == 0)
-        s.color = {1.0f, 0.85f, 0.20f, 0.98f}; // ゴールド
-      else if (colType == 1)
-        s.color = {0.95f, 0.25f, 0.45f, 0.95f}; // クラウンレッド
-      else if (colType == 2)
-        s.color = {0.25f, 0.85f, 1.0f, 0.95f}; // シアン
-      else
-        s.color = {1.0f, 1.0f, 1.0f, 0.95f}; // ホワイト
-    }
+    s.color = theme.shardPalette[static_cast<size_t>(std::rand() % 4)];
     shards_.push_back(s);
   }
 }
@@ -288,19 +436,11 @@ void RankingCutinEffect::Update(float dt) {
   if (!activeSprite)
     return;
 
+  const auto &theme = GetThemeConfig(currentType_);
+
   Vector2 curPos = bannerCenterPos_;
   Vector2 curScale = {1.0f, 1.0f};
-  float curAngle = bannerAngle_;
-  if (currentType_ == CutinType::Score) {
-    // 左から右への突入に合わせた右上がりスラント
-    curAngle = std::abs(bannerAngle_);
-  } else if (currentType_ == CutinType::Distance) {
-    // 右から左への突入に合わせた左上がりスラント
-    curAngle = -std::abs(bannerAngle_);
-  } else {
-    // 上から下への突入は水平・正面インパクト
-    curAngle = 0.0f;
-  }
+  float curAngle = std::abs(bannerAngle_) * theme.angleSign;
 
   if (state_ == State::FlashAndSlash) {
     float t = std::clamp(timer_ / kSlideInDuration, 0.0f, 1.0f);
@@ -308,31 +448,22 @@ void RankingCutinEffect::Update(float dt) {
     float s = 1.30f - 0.30f * ease;
     curScale = {s, s};
 
-    if (currentType_ == CutinType::Score) {
-      // スコア更新：画面左外からスライドイン
-      constexpr float kStartLeftX = -570.0f;
-      curPos.x = kStartLeftX + (bannerCenterPos_.x - kStartLeftX) * ease;
-    } else if (currentType_ == CutinType::Distance) {
-      // 走行距離更新：画面右外からスライドイン
-      constexpr float kStartRightX = 1850.0f;
-      curPos.x = kStartRightX + (bannerCenterPos_.x - kStartRightX) * ease;
-    } else {
-      // ダブル更新：画面上外からスライドイン
-      constexpr float kStartTopY = -450.0f;
-      curPos.y = kStartTopY + (bannerCenterPos_.y - kStartTopY) * ease;
-    }
+    Vector2 startPos = {
+        bannerCenterPos_.x +
+            (theme.slideStartAbsPos.x - bannerCenterPos_.x) *
+                theme.slideStartMask.x,
+        bannerCenterPos_.y +
+            (theme.slideStartAbsPos.y - bannerCenterPos_.y) *
+                theme.slideStartMask.y};
+    curPos.x = startPos.x + (bannerCenterPos_.x - startPos.x) * ease;
+    curPos.y = startPos.y + (bannerCenterPos_.y - startPos.y) * ease;
   } else if (state_ == State::BannerHold) {
     // 中央で構え、カットイン方向へわずかに進む
     float t = std::clamp((timer_ - kSlideInDuration) /
                              (kExitStartTimer - kSlideInDuration),
                          0.0f, 1.0f);
-    if (currentType_ == CutinType::Score) {
-      curPos.x = bannerCenterPos_.x + 15.0f * t;
-    } else if (currentType_ == CutinType::Distance) {
-      curPos.x = bannerCenterPos_.x - 15.0f * t;
-    } else {
-      curPos.y = bannerCenterPos_.y + 15.0f * t;
-    }
+    curPos.x = bannerCenterPos_.x + theme.holdDrift.x * t;
+    curPos.y = bannerCenterPos_.y + theme.holdDrift.y * t;
     float s = 1.0f + 0.04f * t;
     curScale = {s, s};
   } else if (state_ == State::SlashExit) {
@@ -341,16 +472,10 @@ void RankingCutinEffect::Update(float dt) {
                              (totalDuration_ - kExitStartTimer),
                          0.0f, 1.0f);
     float ease = EaseInQuad(t);
-    if (currentType_ == CutinType::Score) {
-      curPos.x = (bannerCenterPos_.x + 15.0f) + 1600.0f * ease;
-      curScale = {1.04f + 0.1f * t, 1.04f};
-    } else if (currentType_ == CutinType::Distance) {
-      curPos.x = (bannerCenterPos_.x - 15.0f) - 1600.0f * ease;
-      curScale = {1.04f + 0.1f * t, 1.04f};
-    } else {
-      curPos.y = (bannerCenterPos_.y + 15.0f) + 1000.0f * ease;
-      curScale = {1.04f, 1.04f + 0.1f * t};
-    }
+    curPos.x = bannerCenterPos_.x + theme.holdDrift.x + theme.exitMove.x * ease;
+    curPos.y = bannerCenterPos_.y + theme.holdDrift.y + theme.exitMove.y * ease;
+    curScale = {1.04f + theme.exitScaleAxis.x * t,
+                1.04f + theme.exitScaleAxis.y * t};
   }
 
   // 画面揺れの加算
@@ -398,12 +523,8 @@ void RankingCutinEffect::Update(float dt) {
                                       : (1.0f - (gt - 0.35f) / 0.65f) * 1.5f;
       float rot = gt * 3.14159f;
 
-      Vector2 glintPos = {curPos.x + 35.0f, curPos.y - 75.0f};
-      if (currentType_ == CutinType::Distance) {
-        glintPos = {curPos.x - 105.0f, curPos.y - 55.0f};
-      } else if (currentType_ == CutinType::Double) {
-        glintPos = {curPos.x, curPos.y - 80.0f};
-      }
+      Vector2 glintPos = {curPos.x + theme.eyeGlintOffset.x,
+                          curPos.y + theme.eyeGlintOffset.y};
       Transform eg;
       eg.scale = {glintScale, glintScale, 1.0f};
       eg.translate = {glintPos.x, glintPos.y, 0.0f};
@@ -419,44 +540,30 @@ void RankingCutinEffect::Render(Draw &draw) {
     return;
 
   const Vector2 fullScreenSize(1280.0f, 720.0f);
+  const auto &theme = GetThemeConfig(currentType_);
 
   // 1. 背景の劇的ディミング
   float bgDimAlpha = 0.88f;
   if (timer_ < 0.15f) {
     bgDimAlpha = (timer_ / 0.15f) * 0.88f;
   }
-  Vector4 dimColor = (currentType_ == CutinType::Score)
-                         ? Vector4(0.06f, 0.02f, 0.04f, bgDimAlpha)
-                     : (currentType_ == CutinType::Distance)
-                         ? Vector4(0.02f, 0.04f, 0.07f, bgDimAlpha)
-                         : Vector4(0.05f, 0.02f, 0.06f, bgDimAlpha);
+  Vector4 dimColor(theme.dimRgb.x, theme.dimRgb.y, theme.dimRgb.z, bgDimAlpha);
   draw.DrawFillRect(Vector2(0.0f, 0.0f), fullScreenSize, dimColor);
 
   // 2. スピードライン／集中線の背景装飾
   if (state_ == State::FlashAndSlash || state_ == State::BannerHold) {
-    if (currentType_ == CutinType::Double) {
-      // 上から下への突入に合わせた縦方向のスピードライン
-      for (int i = 0; i < 9; ++i) {
-        float x = 80.0f + i * 140.0f + std::sin(timer_ * 12.0f + i) * 8.0f;
-        float w = (i % 2 == 0) ? 6.0f : 14.0f;
-        Vector4 col = (i % 3 == 0) ? Vector4(1.0f, 0.82f, 0.20f, 0.40f)
-                                   : Vector4(0.0f, 0.0f, 0.0f, 0.45f);
-        draw.DrawFillRect(Vector2(x, 0.0f), Vector2(w, 720.0f), col);
-      }
-    } else {
-      for (int i = 0; i < 7; ++i) {
-        float y = 60.0f + i * 95.0f + std::sin(timer_ * 12.0f + i) * 6.0f;
-        float h = (i % 2 == 0) ? 6.0f : 14.0f;
-        Vector4 col;
-        if (currentType_ == CutinType::Score) {
-          col = (i % 3 == 0) ? Vector4(1.0f, 0.40f, 0.65f, 0.35f)
-                             : Vector4(0.0f, 0.0f, 0.0f, 0.45f);
-        } else {
-          col = (i % 3 == 0) ? Vector4(0.15f, 0.75f, 1.0f, 0.35f)
-                             : Vector4(0.0f, 0.0f, 0.0f, 0.45f);
-        }
-        draw.DrawFillRect(Vector2(0.0f, y), Vector2(1280.0f, h), col);
-      }
+    const auto &sl = theme.speedLine;
+    for (int i = 0; i < sl.count; ++i) {
+      float coord = sl.start + i * sl.step +
+                    std::sin(timer_ * 12.0f + i) * sl.waveAmp;
+      float thickness = (i % 2 == 0) ? 6.0f : 14.0f;
+      Vector4 col = (i % 3 == 0) ? sl.accentColor
+                                 : Vector4(0.0f, 0.0f, 0.0f, 0.45f);
+      Vector2 rectPos =
+          sl.isVertical ? Vector2(coord, 0.0f) : Vector2(0.0f, coord);
+      Vector2 rectSize = sl.isVertical ? Vector2(thickness, 720.0f)
+                                       : Vector2(1280.0f, thickness);
+      draw.DrawFillRect(rectPos, rectSize, col);
     }
   }
 
@@ -495,107 +602,35 @@ void RankingCutinEffect::Render(Draw &draw) {
 
   // 7. スラントタイポグラフィ（クリスタルバナー＆文字演出）
   if (state_ == State::BannerHold || state_ == State::FlashAndSlash) {
-    auto drawCutinPlate = [&](const Vector2 &pos, const Vector2 &size,
-                              const Vector4 &tint, const Vector4 &accentTint) {
+    auto drawCutinPlate = [&](const CutinPlateConfig &plate) {
       if (cutinBannerTextureHandle_ >= 0) {
         draw.DrawNineSlice(cutinBannerTextureHandle_,
-                           Vector2(pos.x - 4.0f, pos.y - 4.0f),
-                           Vector2(size.x + 8.0f, size.y + 8.0f),
+                           Vector2(plate.pos.x - 4.0f, plate.pos.y - 4.0f),
+                           Vector2(plate.size.x + 8.0f, plate.size.y + 8.0f),
                            24.0f, 20.0f, 24.0f, 20.0f,
-                           0.09375f, 0.25f, 0.09375f, 0.25f, tint);
+                           0.09375f, 0.25f, 0.09375f, 0.25f, plate.tint);
       }
       if (cutinCardFrameTextureHandle_ >= 0) {
         draw.DrawNineSlice(cutinCardFrameTextureHandle_,
-                           Vector2(pos.x - 2.0f, pos.y - 2.0f),
-                           Vector2(size.x + 4.0f, size.y + 4.0f),
-                           14.0f, 0.125f, accentTint);
+                           Vector2(plate.pos.x - 2.0f, plate.pos.y - 2.0f),
+                           Vector2(plate.size.x + 4.0f, plate.size.y + 4.0f),
+                           14.0f, 0.125f, plate.accentTint);
       }
+      draw.DrawMSDFString(
+          plate.text,
+          Vector2(plate.pos.x + plate.textOffset.x,
+                  plate.pos.y + plate.textOffset.y),
+          plate.fontSize, plate.textColor, true, plate.outlineColor,
+          plate.outlineWidth, plate.outlineSoftness);
     };
 
-    if (currentType_ == CutinType::Score) {
-      // --- スコア用バナー演出（左から右へのカットインに合わせ左上メイン・右下サブ） ---
-      Vector2 tagPos(45.0f, 52.0f);
-      Vector2 tagSize(500.0f, 70.0f);
-      Vector2 botPos(720.0f, 592.0f);
-      Vector2 botSize(510.0f, 64.0f);
+    drawCutinPlate(theme.topPlate);
+    drawCutinPlate(theme.bottomPlate);
 
-      drawCutinPlate(tagPos, tagSize,
-                     Vector4(1.0f, 0.74f, 0.14f, 0.98f),
-                     Vector4(0.98f, 0.28f, 0.28f, 0.95f));
-
-      draw.DrawMSDFString("★ スコア最高記録更新!! ★",
-                          Vector2(tagPos.x + 22.0f, tagPos.y + 15.0f), 36.0f,
-                          Vector4(1.0f, 1.0f, 1.0f, 1.0f), true,
-                          Vector4(0.12f, 0.14f, 0.22f, 1.0f), 0.18f, 0.14f);
-
-      drawCutinPlate(botPos, botSize,
-                     Vector4(0.12f, 0.15f, 0.26f, 0.98f),
-                     Vector4(1.0f, 0.76f, 0.18f, 0.98f));
-
-      draw.DrawMSDFString("HIGH SCORE No.1 // スコア第1位",
-                          Vector2(botPos.x + 22.0f, botPos.y + 16.0f), 28.0f,
-                          Vector4(1.0f, 0.92f, 0.35f, 1.0f), true,
-                          Vector4(0.95f, 0.22f, 0.25f, 1.0f), 0.16f, 0.12f);
-
-      draw.DrawMSDFString(">>> SCORE RECORD BREAKER >>>",
-                          Vector2(55.0f, 132.0f), 20.0f,
-                          Vector4(1.0f, 0.88f, 0.3f, 0.95f), true,
+    if (theme.subTickerText) {
+      draw.DrawMSDFString(theme.subTickerText, theme.subTickerPos, 20.0f,
+                          theme.subTickerColor, true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.15f, 0.10f);
-
-    } else if (currentType_ == CutinType::Distance) {
-      // --- 走行距離用バナー演出（右から左へのカットインに合わせ右上メイン・左下サブ） ---
-      Vector2 tagPos(715.0f, 52.0f);
-      Vector2 tagSize(520.0f, 70.0f);
-      Vector2 botPos(45.0f, 592.0f);
-      Vector2 botSize(520.0f, 64.0f);
-
-      drawCutinPlate(tagPos, tagSize,
-                     Vector4(0.18f, 0.74f, 1.0f, 0.98f),
-                     Vector4(0.32f, 1.0f, 0.78f, 0.98f));
-
-      draw.DrawMSDFString("★ 走行距離 最高記録更新!! ★",
-                          Vector2(tagPos.x + 18.0f, tagPos.y + 15.0f), 34.0f,
-                          Vector4(1.0f, 1.0f, 1.0f, 1.0f), true,
-                          Vector4(0.05f, 0.20f, 0.35f, 1.0f), 0.18f, 0.14f);
-
-      drawCutinPlate(botPos, botSize,
-                     Vector4(0.08f, 0.18f, 0.28f, 0.98f),
-                     Vector4(0.24f, 0.92f, 0.76f, 0.98f));
-
-      draw.DrawMSDFString("MAX DISTANCE No.1 // 走行距離第1位",
-                          Vector2(botPos.x + 20.0f, botPos.y + 16.0f), 26.0f,
-                          Vector4(0.45f, 0.98f, 0.88f, 1.0f), true,
-                          Vector4(0.08f, 0.45f, 0.80f, 1.0f), 0.16f, 0.12f);
-
-      draw.DrawMSDFString("<<< DISTANCE RECORD BREAKER <<<",
-                          Vector2(860.0f, 132.0f), 20.0f,
-                          Vector4(0.40f, 0.95f, 0.85f, 0.95f), true,
-                          Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.15f, 0.10f);
-
-    } else {
-      // --- ダブル1位（究極記録）用バナー演出（上から下へのカットインに合わせ中央上部＆下部シンメトリー） ---
-      Vector2 tagPos(310.0f, 42.0f);
-      Vector2 tagSize(660.0f, 70.0f);
-      Vector2 botPos(290.0f, 594.0f);
-      Vector2 botSize(700.0f, 64.0f);
-
-      drawCutinPlate(tagPos, tagSize,
-                     Vector4(1.0f, 0.82f, 0.18f, 0.98f),
-                     Vector4(1.0f, 0.34f, 0.78f, 0.98f));
-
-      draw.DrawMSDFString("★ スコア＆走行距離 両方最高記録更新!! ★",
-                          Vector2(tagPos.x + 22.0f, tagPos.y + 16.0f), 32.0f,
-                          Vector4(1.0f, 1.0f, 1.0f, 1.0f), true,
-                          Vector4(0.35f, 0.10f, 0.25f, 1.0f), 0.18f, 0.14f);
-
-      drawCutinPlate(botPos, botSize,
-                     Vector4(0.22f, 0.07f, 0.30f, 0.98f),
-                     Vector4(1.0f, 0.84f, 0.22f, 0.98f));
-
-      draw.DrawMSDFString("★ SCORE No.1  &  DISTANCE No.1  2冠達成!! ★",
-                          Vector2(botPos.x + 42.0f, botPos.y + 15.0f), 28.0f,
-                          Vector4(1.0f, 0.95f, 0.35f, 1.0f), true,
-                          Vector4(0.95f, 0.25f, 0.70f, 1.0f), 0.16f, 0.12f);
     }
 
     // スキップガイド
@@ -619,50 +654,41 @@ void RankingCutinEffect::Render(Draw &draw) {
         (timer_ - kExitStartTimer) / (totalDuration_ - kExitStartTimer);
     float slashW = 12.0f + 60.0f * exitT;
     float slashAlpha = (1.0f - exitT);
-    if (currentType_ == CutinType::Double) {
-      draw.DrawFillRect(Vector2(640.0f - slashW * 0.5f, 0.0f),
-                        Vector2(slashW, 720.0f),
-                        Vector4(1.0f, 1.0f, 1.0f, slashAlpha));
-    } else {
-      draw.DrawFillRect(Vector2(0.0f, 360.0f - slashW * 0.5f),
-                        Vector2(1280.0f, slashW),
-                        Vector4(1.0f, 1.0f, 1.0f, slashAlpha));
-    }
+    Vector2 slashPos = theme.speedLine.isVertical
+                           ? Vector2(640.0f - slashW * 0.5f, 0.0f)
+                           : Vector2(0.0f, 360.0f - slashW * 0.5f);
+    Vector2 slashSize = theme.speedLine.isVertical
+                            ? Vector2(slashW, 720.0f)
+                            : Vector2(1280.0f, slashW);
+    draw.DrawFillRect(slashPos, slashSize,
+                      Vector4(1.0f, 1.0f, 1.0f, slashAlpha));
   }
 }
 
 void RankingCutinEffect::ImGui() {
 #ifdef _USE_IMGUI
   if (ImGui::TreeNode("ペンギン1位カットイン演出設定")) {
-    if (ImGui::Button("スコア1位カットイン再生", ImVec2(180, 32))) {
-      Trigger(CutinType::Score);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("走行距離1位カットイン再生", ImVec2(180, 32))) {
-      Trigger(CutinType::Distance);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("ダブル1位カットイン再生", ImVec2(180, 32))) {
-      Trigger(CutinType::Double);
+    for (size_t i = 0; i < kCutinTypeCount; ++i) {
+      if (i > 0) {
+        ImGui::SameLine();
+      }
+      if (ImGui::Button(kCutinThemes[i].buttonLabel, ImVec2(180, 32))) {
+        Trigger(static_cast<CutinType>(i));
+      }
     }
     ImGui::SameLine();
     if (ImGui::Button("リセット", ImVec2(80, 32))) {
       Reset();
     }
 
-    const char *typeStr =
-        (currentType_ == CutinType::Score)      ? "スコア1位 (Score)"
-        : (currentType_ == CutinType::Distance) ? "走行距離1位 (Distance)"
-                                                : "ダブル1位 (Double Champion)";
-    ImGui::Text("現在の演出タイプ: %s", typeStr);
+    ImGui::Text("現在の演出タイプ: %s",
+                GetThemeConfig(currentType_).displayName);
 
-    ImGui::Text("状態: %s (Timer: %.2f / %.2f)",
-                (state_ == State::Inactive)        ? "Inactive"
-                : (state_ == State::FlashAndSlash) ? "FlashAndSlash"
-                : (state_ == State::BannerHold)    ? "BannerHold"
-                : (state_ == State::SlashExit)     ? "SlashExit"
-                                                   : "Finished",
-                timer_, totalDuration_);
+    size_t stateIdx = static_cast<size_t>(state_);
+    const char *stateStr =
+        (stateIdx < kStateNames.size()) ? kStateNames[stateIdx] : "Finished";
+    ImGui::Text("状態: %s (Timer: %.2f / %.2f)", stateStr, timer_,
+                totalDuration_);
 
     ImGui::DragFloat2("帯サイズ", &bannerSize_.x, 2.0f, 200.0f, 1920.0f);
     ImGui::DragFloat2("中心座標", &bannerCenterPos_.x, 2.0f, 0.0f, 1280.0f);

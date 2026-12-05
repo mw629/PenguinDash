@@ -297,25 +297,44 @@ void GameCameraController::StopShake() {
   if (gameCamera_) gameCamera_->StopShake();
 }
 
-void GameCameraController::ShakeImpact() {
-  Shake(0.85f, 0.4f, 25.0f);
+void GameCameraController::PlayShake(ShakePreset preset) {
+  struct ShakePresetParams {
+    bool isDirectional;
+    Vector3 direction;
+    float intensity;
+    float duration;
+    float frequency;
+  };
+  static constexpr ShakePresetParams kShakePresets[] = {
+      {false, {0.0f, 0.0f, 0.0f}, 0.85f, 0.40f, 25.0f}, // Impact
+      {false, {0.0f, 0.0f, 0.0f}, 0.42f, 0.22f, 30.0f}, // Defeat
+      {false, {0.0f, 0.0f, 0.0f}, 1.20f, 0.60f, 20.0f}, // BossDefeat
+      {true,  {0.0f, 1.0f, 0.0f}, 0.22f, 0.18f, 30.0f}, // Land
+      {false, {0.0f, 0.0f, 0.0f}, 0.35f, 0.15f, 32.0f}, // Reflect
+  };
+  size_t idx = static_cast<size_t>(preset);
+  if (idx >= static_cast<size_t>(ShakePreset::Count)) {
+    return;
+  }
+  const auto &p = kShakePresets[idx];
+  if (p.isDirectional) {
+    ShakeDirectional(p.direction, p.intensity, p.duration, p.frequency);
+  } else {
+    Shake(p.intensity, p.duration, p.frequency);
+  }
 }
 
-void GameCameraController::ShakeDefeat() {
-  Shake(0.42f, 0.22f, 30.0f);
-}
+void GameCameraController::ShakeImpact() { PlayShake(ShakePreset::Impact); }
+
+void GameCameraController::ShakeDefeat() { PlayShake(ShakePreset::Defeat); }
 
 void GameCameraController::ShakeBossDefeat() {
-  Shake(1.2f, 0.6f, 20.0f);
+  PlayShake(ShakePreset::BossDefeat);
 }
 
-void GameCameraController::ShakeLand() {
-  ShakeDirectional({0.0f, 1.0f, 0.0f}, 0.22f, 0.18f, 30.0f);
-}
+void GameCameraController::ShakeLand() { PlayShake(ShakePreset::Land); }
 
-void GameCameraController::ShakeReflect() {
-  Shake(0.35f, 0.15f, 32.0f);
-}
+void GameCameraController::ShakeReflect() { PlayShake(ShakePreset::Reflect); }
 
 void GameCameraController::AnimateFov(float targetFov, float duration) {
   if (camera_) camera_->AnimateFov(targetFov, duration);

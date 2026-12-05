@@ -1,6 +1,45 @@
 #include "Achievement.h"
 #include <algorithm>
+#include <array>
 #include <cstdio>
+
+namespace {
+constexpr std::array<AchievementRarityMeta, 4> kRarityMetaTable = {{
+    // Common
+    {
+        "コモン",
+        {0.92f, 0.97f, 1.0f, 1.0f},
+        {1.0f, 1.0f, 1.0f, 1.0f},
+        "★ 実績解除！",
+    },
+    // Rare
+    {
+        "レア",
+        {0.20f, 0.95f, 0.35f, 1.0f},
+        {0.20f, 0.95f, 0.35f, 1.0f},
+        "★ 実績解除！",
+    },
+    // SuperRare
+    {
+        "スーパーレア",
+        {0.75f, 0.30f, 1.0f, 1.0f},
+        {0.80f, 0.40f, 1.0f, 1.0f},
+        "★ 実績解除！",
+    },
+    // Secret
+    {
+        "シークレット",
+        {1.0f, 0.84f, 0.0f, 1.0f},
+        {1.0f, 0.85f, 0.20f, 1.0f},
+        "★ シークレット実績解除！",
+    },
+}};
+} // namespace
+
+const AchievementRarityMeta& GetAchievementRarityMeta(AchievementRarity rarity) {
+    size_t idx = static_cast<size_t>(rarity);
+    return kRarityMetaTable[(idx < kRarityMetaTable.size()) ? idx : 0];
+}
 
 // --------------------------------------------------------------------------------------
 // Achievement (基底クラス)
@@ -13,18 +52,7 @@ Achievement::Achievement(const std::string& id,
     : id_(id), title_(title), description_(description), scoreReward_(scoreReward), rarity_(rarity), isUnlocked_(false) {}
 
 const char* Achievement::GetRarityName() const {
-    switch (rarity_) {
-    case AchievementRarity::Common:
-        return "コモン";
-    case AchievementRarity::Rare:
-        return "レア";
-    case AchievementRarity::SuperRare:
-        return "スーパーレア";
-    case AchievementRarity::Secret:
-        return "シークレット";
-    default:
-        return "コモン";
-    }
+    return GetAchievementRarityMeta(rarity_).name;
 }
 
 // --------------------------------------------------------------------------------------

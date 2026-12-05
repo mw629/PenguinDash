@@ -1,9 +1,10 @@
-﻿#pragma once
-#include <string>
-#include <vector>
+#pragma once
+#include <array>
 #include <functional>
 #include <mutex>
 #include <queue>
+#include <string>
+#include <vector>
 #include "EnvLoader.h"
 
 /// <summary>
@@ -94,17 +95,17 @@ public:
   /// <summary>
   /// キャッシュされているスコアランキングエントリ一覧を取得（互換用）
   /// </summary>
-  const std::vector<RankingEntry>& GetCachedRankings() const { return cachedScoreRankings_; }
+  const std::vector<RankingEntry>& GetCachedRankings() const { return cachedRankings_[static_cast<size_t>(RankingSortField::Score)]; }
 
   /// <summary>
   /// キャッシュされているスコアランキングエントリ一覧を取得
   /// </summary>
-  const std::vector<RankingEntry>& GetCachedScoreRankings() const { return cachedScoreRankings_; }
+  const std::vector<RankingEntry>& GetCachedScoreRankings() const { return cachedRankings_[static_cast<size_t>(RankingSortField::Score)]; }
 
   /// <summary>
   /// キャッシュされている走行距離ランキングエントリ一覧を取得
   /// </summary>
-  const std::vector<RankingEntry>& GetCachedDistanceRankings() const { return cachedDistanceRankings_; }
+  const std::vector<RankingEntry>& GetCachedDistanceRankings() const { return cachedRankings_[static_cast<size_t>(RankingSortField::Distance)]; }
 
   /// <summary>
   /// 直前に送信されたドキュメントのIDを取得
@@ -181,8 +182,7 @@ private:
   int rankingLimit_ = 10;
   int nicknameMaxLength_ = 12;
 
-  std::vector<RankingEntry> cachedScoreRankings_;
-  std::vector<RankingEntry> cachedDistanceRankings_;
+  std::array<std::vector<RankingEntry>, 2> cachedRankings_;
   std::string lastSubmittedDocId_;
   float lastSubmittedDistance_ = 0.0f;
   float lastSubmittedScore_ = 0.0f;

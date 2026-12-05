@@ -1,8 +1,43 @@
-﻿#include "SoundManager.h"
+#include "SoundManager.h"
 #include "../GameSceneManager.h"
 #include <Resource/Audio.h>
-#include <cmath>
 #include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace {
+struct SoundAssetSpec {
+    const char* path;
+    float volumeScale;
+};
+
+constexpr std::array<SoundAssetSpec, 4> kBgmSpecs = {{
+    {nullptr, 1.0f},                                     // BGM::None
+    {"Resources/Audio/BGM/BGM_Title.mp3", 1.0f},         // BGM::Title
+    {"Resources/Audio/BGM/BGM_Play.mp3", 0.5f},          // BGM::Play (音圧補正)
+    {"Resources/Audio/BGM/BGM_Boss.mp3", 0.7f},          // BGM::Boss (音圧補正)
+}};
+
+constexpr std::array<SoundAssetSpec, static_cast<size_t>(SoundManager::SE::Count)> kSeSpecs = {{
+    {"Resources/Audio/SE/SE_Jump.wav", 1.0f},                  // Jump
+    {"Resources/Audio/SE/SE_Land.wav", 1.0f},                  // Land
+    {"Resources/Audio/SE/SE_Slide.wav", 1.0f},                 // Slide
+    {"Resources/Audio/SE/SE_LaneChange.wav", 1.0f},            // LaneChange
+    {"Resources/Audio/SE/SE_ItemGet.wav", 1.0f},               // ItemGet
+    {"Resources/Audio/SE/SE_Barrier.wav", 1.0f},               // Barrier
+    {"Resources/Audio/SE/SE_BarrierBreak.wav", 1.0f},          // BarrierBreak
+    {"Resources/Audio/SE/SE_BonusHit.wav", 1.0f},              // BonusHit
+    {"Resources/Audio/SE/SE_ClearBomb.wav", 1.0f},             // ClearBomb
+    {"Resources/Audio/SE/SE_Crash.wav", 1.0f},                 // Crash
+    {"Resources/Audio/SE/SE_BossReflect.wav", 1.0f},           // BossReflect
+    {"Resources/Audio/SE/SE_BossLand.wav", 1.0f},              // BossLand
+    {"Resources/Audio/SE/SE_BossDamage.wav", 1.0f},            // BossHit
+    {"Resources/Audio/SE/SE_BossDefeat.wav", 1.0f},            // BossDefeat
+    {"Resources/Audio/SE/SE_Start.wav", 0.2f},                 // Start (控えめ補正)
+    {"Resources/Audio/SE/Transition/Freeze.mp3", 1.0f},        // Freeze
+    {"Resources/Audio/SE/Transition/IceCracking.mp3", 1.0f},   // IceCracking
+}};
+} // namespace
 
 SoundManager* SoundManager::GetInstance() {
     static SoundManager instance;
@@ -12,29 +47,19 @@ SoundManager* SoundManager::GetInstance() {
 void SoundManager::Initialize() {
     if (isInitialized_) return;
 
-    // BGMの読み込み
-    bgmHandles_[static_cast<int>(BGM::Title)] = Audio::Load("Resources/Audio/BGM/BGM_Title.mp3");
-    bgmHandles_[static_cast<int>(BGM::Play)]  = Audio::Load("Resources/Audio/BGM/BGM_Play.mp3");
-    bgmHandles_[static_cast<int>(BGM::Boss)]  = Audio::Load("Resources/Audio/BGM/BGM_Boss.mp3");
+    // BGMの読み込み（テーブル駆動）
+    for (size_t i = 0; i < kBgmSpecs.size(); ++i) {
+        if (kBgmSpecs[i].path) {
+            bgmHandles_[i] = Audio::Load(kBgmSpecs[i].path);
+        }
+    }
 
-    // SEの読み込み
-    seHandles_[static_cast<int>(SE::Jump)]         = Audio::Load("Resources/Audio/SE/SE_Jump.wav");
-    seHandles_[static_cast<int>(SE::Land)]         = Audio::Load("Resources/Audio/SE/SE_Land.wav");
-    seHandles_[static_cast<int>(SE::Slide)]        = Audio::Load("Resources/Audio/SE/SE_Slide.wav");
-    seHandles_[static_cast<int>(SE::LaneChange)]   = Audio::Load("Resources/Audio/SE/SE_LaneChange.wav");
-    seHandles_[static_cast<int>(SE::ItemGet)]      = Audio::Load("Resources/Audio/SE/SE_ItemGet.wav");
-    seHandles_[static_cast<int>(SE::Barrier)]      = Audio::Load("Resources/Audio/SE/SE_Barrier.wav");
-    seHandles_[static_cast<int>(SE::BarrierBreak)] = Audio::Load("Resources/Audio/SE/SE_BarrierBreak.wav");
-    seHandles_[static_cast<int>(SE::BonusHit)]     = Audio::Load("Resources/Audio/SE/SE_BonusHit.wav");
-    seHandles_[static_cast<int>(SE::ClearBomb)]    = Audio::Load("Resources/Audio/SE/SE_ClearBomb.wav");
-    seHandles_[static_cast<int>(SE::Crash)]        = Audio::Load("Resources/Audio/SE/SE_Crash.wav");
-    seHandles_[static_cast<int>(SE::BossReflect)]  = Audio::Load("Resources/Audio/SE/SE_BossReflect.wav");
-    seHandles_[static_cast<int>(SE::BossLand)]     = Audio::Load("Resources/Audio/SE/SE_BossLand.wav");
-    seHandles_[static_cast<int>(SE::BossHit)]      = Audio::Load("Resources/Audio/SE/SE_BossDamage.wav");
-    seHandles_[static_cast<int>(SE::BossDefeat)]   = Audio::Load("Resources/Audio/SE/SE_BossDefeat.wav");
-    seHandles_[static_cast<int>(SE::Start)]        = Audio::Load("Resources/Audio/SE/SE_Start.wav");
-    seHandles_[static_cast<int>(SE::Freeze)]       = Audio::Load("Resources/Audio/SE/Transition/Freeze.mp3");
-    seHandles_[static_cast<int>(SE::IceCracking)]  = Audio::Load("Resources/Audio/SE/Transition/IceCracking.mp3");
+    // SEの読み込み（テーブル駆動）
+    for (size_t i = 0; i < kSeSpecs.size(); ++i) {
+        if (kSeSpecs[i].path) {
+            seHandles_[i] = Audio::Load(kSeSpecs[i].path);
+        }
+    }
 
     isInitialized_ = true;
 }
@@ -48,11 +73,9 @@ float SoundManager::GetEffectiveBGMVolume() const {
     auto* gsm = GameSceneManager::GetInstance();
     float vol = gsm->GetMasterVolume() * gsm->GetBGMVolume();
 
-    // ゲームプレイ中BGM（BGM::Play）は音圧が高いため、SEや他シーンとのバランスを考慮して音量を下げる
-    if (currentBGM_ == BGM::Play) {
-        vol *= kPlayBGMVolumeScale;
-    } else if (currentBGM_ == BGM::Boss) {
-        vol *= kBossBGMVolumeScale;
+    size_t bgmIdx = static_cast<size_t>(currentBGM_);
+    if (bgmIdx < kBgmSpecs.size()) {
+        vol *= kBgmSpecs[bgmIdx].volumeScale;
     }
 
     return std::clamp(vol, 0.0f, 1.0f);
@@ -122,10 +145,7 @@ void SoundManager::PlaySE(SE se, float volumeMultiplier) {
 
     int handle = seHandles_[seIdx];
     if (handle >= 0) {
-        // スタート音は控えめで耳に優しい音量（0.2倍）に調整
-        if (se == SE::Start) {
-            volumeMultiplier *= kStartSeVolumeMultiplier;
-        }
+        volumeMultiplier *= kSeSpecs[static_cast<size_t>(seIdx)].volumeScale;
         float vol = GetEffectiveSEVolume(volumeMultiplier);
         Audio::Play(handle, false, vol);
     }

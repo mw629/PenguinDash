@@ -420,11 +420,11 @@ void Player::SetLighting(bool enabled) {
 void Player::SetHasBarrier(bool hasBarrier) {
   hasBarrier_ = hasBarrier;
   if (model_) {
-    if (hasBarrier_) {
-      model_->SetColor(kBarrierColor);
-    } else {
-      model_->SetColor(kDefaultPlayerColor);
-    }
+    static constexpr Vector4 kBarrierColors[2] = {
+        kDefaultPlayerColor,
+        kBarrierColor,
+    };
+    model_->SetColor(kBarrierColors[hasBarrier_ ? 1 : 0]);
   }
 }
 

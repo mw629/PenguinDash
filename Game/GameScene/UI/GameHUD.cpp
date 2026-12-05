@@ -8,6 +8,7 @@
 #include <Resource/Texture.h>
 #include <Stage/StageSettings.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -370,24 +371,19 @@ const IHUDStateRenderer *GameHUD::ResolveStateRenderer(int gameState) {
   static const GameOverHUDRenderer kGameOver;
   static const EditorHUDRenderer kEditor;
 
-  switch (gameState) {
-  case State_Title:
-    return &kTitle;
-  case State_Playing:
-    return &kPlaying;
-  case State_Paused:
-    return &kPaused;
-  case State_PlayerHit:
-    return &kPlayerHit;
-  case State_FirstPlaceCutIn:
-    return &kFirstPlaceCutIn;
-  case State_GameOver:
-    return &kGameOver;
-  case State_Editor:
-    return &kEditor;
-  default:
-    return nullptr;
+  static const std::array<const IHUDStateRenderer *, 7> kRenderers = {
+      &kTitle,          // State_Title
+      &kPlaying,        // State_Playing
+      &kPaused,         // State_Paused
+      &kPlayerHit,      // State_PlayerHit
+      &kFirstPlaceCutIn,// State_FirstPlaceCutIn
+      &kGameOver,       // State_GameOver
+      &kEditor,         // State_Editor
+  };
+  if (gameState >= 0 && gameState < static_cast<int>(kRenderers.size())) {
+    return kRenderers[static_cast<size_t>(gameState)];
   }
+  return nullptr;
 }
 
 const ITitleSubViewRenderer *
@@ -397,18 +393,16 @@ GameHUD::ResolveTitleSubViewRenderer(int titleSubView, bool isSettingsOpen) {
   static const AchievementsTitleSubViewRenderer kAchievements;
   static const SettingsTitleSubViewRenderer kSettings;
 
-  switch (titleSubView) {
-  case 1:
-    return &kRanking;
-  case 2:
-    return &kHowToPlay;
-  case 3:
-    return &kAchievements;
-  case 4:
-    return &kSettings;
-  default:
-    return isSettingsOpen ? &kSettings : nullptr;
+  static const std::array<const ITitleSubViewRenderer *, 4> kSubViews = {
+      &kRanking,      // 1
+      &kHowToPlay,    // 2
+      &kAchievements, // 3
+      &kSettings,     // 4
+  };
+  if (titleSubView >= 1 && titleSubView <= static_cast<int>(kSubViews.size())) {
+    return kSubViews[static_cast<size_t>(titleSubView - 1)];
   }
+  return isSettingsOpen ? &kSettings : nullptr;
 }
 
 void GameHUD::DrawHUD(Draw &draw, const GameHUDContext &ctx) {
@@ -672,19 +666,19 @@ void GameHUD::DrawBossHUD(Draw &draw, const GameHUDContext &ctx) {
 
   // 反撃チャンスのアラート点滅表示
   if (ctx.reflectLane != -1) {
-    const char *keyName = "";
-    if (isPad) {
-      keyName = (ctx.reflectLane == 0)   ? "Xボタン"
-                : (ctx.reflectLane == 1) ? "Yボタン"
-                                         : "Bボタン";
-    } else {
-      keyName = (ctx.reflectLane == 0)   ? "1キー"
-                : (ctx.reflectLane == 1) ? "2キー"
-                                         : "3キー";
-    }
-    const char *laneName = (ctx.reflectLane == 0)   ? "左レーン"
-                           : (ctx.reflectLane == 1) ? "中央レーン"
-                                                    : "右レーン";
+    static constexpr const char *kReflectKeyNames[2][3] = {
+        {"1キー", "2キー", "3キー"},       // Keyboard
+        {"Xボタン", "Yボタン", "Bボタン"}, // Pad
+    };
+    static constexpr const char *kReflectLaneNames[3] = {
+        "左レーン", "中央レーン", "右レーン"};
+    const size_t deviceIdx = isPad ? 1 : 0;
+    const size_t laneIdx =
+        (ctx.reflectLane >= 0 && ctx.reflectLane < 3)
+            ? static_cast<size_t>(ctx.reflectLane)
+            : 2;
+    const char *keyName = kReflectKeyNames[deviceIdx][laneIdx];
+    const char *laneName = kReflectLaneNames[laneIdx];
     char alertBuf[96];
     snprintf(alertBuf, sizeof(alertBuf),
              ">>> 反撃チャンス！ [%s] で%sの魚を敵に飛ばせ！ <<<", keyName,
@@ -751,51 +745,69 @@ void GameHUD::DrawControlsGuide(Draw &draw, const GameHUDContext &ctx, float alp
 
   DrawControlsBarFrame(draw, kControlsBarPos, kControlsBarSize, alpha);
 
-  const char *badgeText = isPad ? "PAD" : "KEYBOARD";
-  float badgeW = isPad ? kControlsBadgeWidthPad : kControlsBadgeWidthKey;
+  const size_t deviceIdx = isPad ? 1 : 0;
+
+  struct ControlBadgeStyle {
+    const char *text;
+    float width;
+    Vector3 rgb;
+    float textX;
+  };
+  static constexpr ControlBadgeStyle kBadgeStyles[2] = {
+      {"KEYBOARD", kControlsBadgeWidthKey, {1.0f, 0.88f, 0.35f}, kControlsBadgeKeyTextX},
+      {"PAD",      kControlsBadgeWidthPad, {0.35f, 1.0f, 0.75f}, kControlsBadgePadTextX},
+  };
+  const auto &badge = kBadgeStyles[deviceIdx];
+
   DrawBadgeFrame(draw, kControlsBadgePos,
-                 Vector2(badgeW + 2.0f, kControlsBadgeHeight),
+                 Vector2(badge.width + 2.0f, kControlsBadgeHeight),
                  Vector4(1.0f, 1.0f, 1.0f, alpha));
 
-  Vector4 badgeColor = isPad ? Vector4(0.35f, 1.0f, 0.75f, alpha)
-                             : Vector4(1.0f, 0.88f, 0.35f, alpha);
-  float badgeTextX = isPad ? kControlsBadgePadTextX : kControlsBadgeKeyTextX;
-  draw.DrawMSDFString(badgeText, Vector2(badgeTextX, kControlsBadgeTextY), kControlsBadgeFontSize,
+  Vector4 badgeColor(badge.rgb.x, badge.rgb.y, badge.rgb.z, alpha);
+  draw.DrawMSDFString(badge.text, Vector2(badge.textX, kControlsBadgeTextY), kControlsBadgeFontSize,
                       badgeColor, true,
                       Vector4(0.0f, 0.0f, 0.0f, alpha), 0.08f);
 
-  const char *guideText = "";
-  if (isPad) {
-    if (ctx.gameState == State_Title) {
-      if (ctx.isEditingTitlePlayerName) {
-        guideText = "名前決定: [Aボタン / START]";
-      } else {
-        guideText = "メニュー選択: [Lスティック / 十字キー]    決定: [Aボタン]";
-      }
-    } else if (ctx.playingState == PlayState_ThreeLane) {
-      guideText = "移動: [Lスティック / 十字]    ジャンプ: [Aボタン]    スライド: [Bボタン]    ポーズ: [START]";
-    } else if (ctx.playingState == PlayState_OneLane) {
-      guideText = "ジャンプ: [Aボタン]    スライド: [Bボタン]    ポーズ: [START]    (※1レーン固定中)";
-    } else if (ctx.playingState == PlayState_Boss) {
-      guideText = "【ボス反撃】 魚跳ね返し: [X]左  [Y]中  [B]右    |    移動: [Lスティック]    |    ポーズ: [START]";
-    }
-  } else {
-    if (ctx.gameState == State_Title) {
-      if (ctx.isEditingTitlePlayerName) {
-        guideText = "名前入力: [キーボード入力]    決定: [ENTER]    削除: [BACKSPACE]";
-      } else {
-        guideText = "メニュー選択: [W / S] or [↑ / ↓]    決定: [ENTER / SPACE]";
-      }
-    } else if (ctx.playingState == PlayState_ThreeLane) {
-      guideText = "移動: [A/D / ← →]    ジャンプ: [SPACE / W]    スライド: [S / ↓]    ポーズ: [ESC]";
-    } else if (ctx.playingState == PlayState_OneLane) {
-      guideText = "ジャンプ: [SPACE / W]    スライド: [S / ↓]    ポーズ: [ESC]    (※1レーン固定中)";
-    } else if (ctx.playingState == PlayState_Boss) {
-      guideText = "【ボス反撃】 魚跳ね返し: [1]左  [2]中  [3]右    |    移動: [A/D]    |    ポーズ: [ESC]";
-    }
-  }
+  // [コンテキスト][デバイス(0:Key, 1:Pad)] の操作ガイドテーブル
+  enum GuideContext {
+    Guide_TitleEditing = 0,
+    Guide_TitleMenu = 1,
+    Guide_ThreeLane = 2,
+    Guide_OneLane = 3,
+    Guide_Boss = 4,
+  };
+  static constexpr const char *kGuideTexts[5][2] = {
+      {
+          "名前入力: [キーボード入力]    決定: [ENTER]    削除: [BACKSPACE]",
+          "名前決定: [Aボタン / START]",
+      },
+      {
+          "メニュー選択: [W / S] or [↑ / ↓]    決定: [ENTER / SPACE]",
+          "メニュー選択: [Lスティック / 十字キー]    決定: [Aボタン]",
+      },
+      {
+          "移動: [A/D / ← →]    ジャンプ: [SPACE / W]    スライド: [S / ↓]    ポーズ: [ESC]",
+          "移動: [Lスティック / 十字]    ジャンプ: [Aボタン]    スライド: [Bボタン]    ポーズ: [START]",
+      },
+      {
+          "ジャンプ: [SPACE / W]    スライド: [S / ↓]    ポーズ: [ESC]    (※1レーン固定中)",
+          "ジャンプ: [Aボタン]    スライド: [Bボタン]    ポーズ: [START]    (※1レーン固定中)",
+      },
+      {
+          "【ボス反撃】 魚跳ね返し: [1]左  [2]中  [3]右    |    移動: [A/D]    |    ポーズ: [ESC]",
+          "【ボス反撃】 魚跳ね返し: [X]左  [Y]中  [B]右    |    移動: [Lスティック]    |    ポーズ: [START]",
+      },
+  };
 
-  float guideTextX = kControlsBadgePos.x + 1.0f + badgeW + 14.0f;
+  int guideCtx = -1;
+  if (ctx.gameState == State_Title) {
+    guideCtx = ctx.isEditingTitlePlayerName ? Guide_TitleEditing : Guide_TitleMenu;
+  } else if (ctx.playingState >= PlayState_ThreeLane && ctx.playingState <= PlayState_Boss) {
+    guideCtx = Guide_ThreeLane + ctx.playingState;
+  }
+  const char *guideText = (guideCtx >= 0) ? kGuideTexts[guideCtx][deviceIdx] : "";
+
+  float guideTextX = kControlsBadgePos.x + 1.0f + badge.width + 14.0f;
   draw.DrawMSDFString(guideText, Vector2(guideTextX, kControlsBadgeTextY), kControlsGuideFontSize,
                       Vector4(0.92f, 0.96f, 1.0f, 0.95f * alpha), true,
                       Vector4(0.0f, 0.0f, 0.0f, alpha), 0.06f);
@@ -841,35 +853,25 @@ void GameHUD::DrawPauseHUD(Draw &draw, const GameHUDContext &ctx) {
   DrawDivider(draw, kPauseDividerPos2, kPauseDividerSize.x,
               Vector4(0.55f, 0.88f, 1.0f, 0.80f));
 
-  bool isPausePad = GamePadInput::IsConnected();
-  if (isPausePad) {
-    draw.DrawMSDFString("[ START ] ゲームを再開 (RESUME)", kPauseBtnResumePos,
-                        kPauseBtnFontSize, Vector4(0.3f, 0.9f, 1.0f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[ Xボタン ] 音量設定 (SETTINGS)", kPauseBtnSettingsPos,
-                        kPauseBtnFontSize, Vector4(1.0f, 0.85f, 0.2f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[ Aボタン ] 最初からリスタート (RESTART)",
-                        kPauseBtnRestartPos, kPauseBtnFontSize,
-                        Vector4(0.9f, 0.9f, 0.9f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[ Bボタン ] タイトルへ戻る (TITLE)", kPauseBtnTitlePos,
-                        kPauseBtnFontSize, Vector4(0.9f, 0.9f, 0.9f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-  } else {
-    draw.DrawMSDFString("[ ESC ] ゲームを再開 (RESUME)", kPauseBtnResumePos,
-                        kPauseBtnFontSize, Vector4(0.3f, 0.9f, 1.0f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[  3  ] 音量設定 (SETTINGS)", kPauseBtnSettingsPos,
-                        kPauseBtnFontSize, Vector4(1.0f, 0.85f, 0.2f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[  1  ] 最初からリスタート (RESTART)",
-                        kPauseBtnRestartPos, kPauseBtnFontSize,
-                        Vector4(0.9f, 0.9f, 0.9f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[  2  ] タイトルへ戻る (TITLE)", kPauseBtnTitlePos,
-                        kPauseBtnFontSize, Vector4(0.9f, 0.9f, 0.9f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
+  struct PauseMenuRow {
+    const char *labels[2]; // [0]: Keyboard, [1]: Pad
+    Vector2 pos;
+    Vector4 color;
+  };
+  static constexpr PauseMenuRow kPauseRows[4] = {
+      {{"[ ESC ] ゲームを再開 (RESUME)", "[ START ] ゲームを再開 (RESUME)"},
+       kPauseBtnResumePos, {0.3f, 0.9f, 1.0f, 1.0f}},
+      {{"[  3  ] 音量設定 (SETTINGS)", "[ Xボタン ] 音量設定 (SETTINGS)"},
+       kPauseBtnSettingsPos, {1.0f, 0.85f, 0.2f, 1.0f}},
+      {{"[  1  ] 最初からリスタート (RESTART)", "[ Aボタン ] 最初からリスタート (RESTART)"},
+       kPauseBtnRestartPos, {0.9f, 0.9f, 0.9f, 1.0f}},
+      {{"[  2  ] タイトルへ戻る (TITLE)", "[ Bボタン ] タイトルへ戻る (TITLE)"},
+       kPauseBtnTitlePos, {0.9f, 0.9f, 0.9f, 1.0f}},
+  };
+  const size_t deviceIdx = GamePadInput::IsConnected() ? 1 : 0;
+  for (const auto &row : kPauseRows) {
+    draw.DrawMSDFString(row.labels[deviceIdx], row.pos, kPauseBtnFontSize,
+                        row.color, true, Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
   }
 }
 
@@ -987,42 +989,28 @@ void GameHUD::DrawBossPauseHUD(Draw &draw, const GameHUDContext &ctx) {
   DrawDivider(draw, Vector2(dividerX, panelY + 346.0f), dividerW,
               Vector4(0.55f, 0.88f, 1.0f, 0.80f));
 
-  // 操作ボタン
+  // 操作ボタン（テーブル駆動）
   const float btnX = panelX + 50.0f;
   const float btnFontSize = 21.0f;
-  if (isPad) {
-    draw.DrawMSDFString("[ START ] ゲームを再開 (RESUME)",
-                        Vector2(btnX, panelY + 360.0f), btnFontSize,
-                        Vector4(0.3f, 0.9f, 1.0f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[ Xボタン ] 音量設定 (SETTINGS)",
-                        Vector2(btnX, panelY + 398.0f), btnFontSize,
-                        Vector4(1.0f, 0.85f, 0.2f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[ Aボタン ] 最初からリスタート (RESTART)",
-                        Vector2(btnX, panelY + 436.0f), btnFontSize,
-                        Vector4(0.9f, 0.9f, 0.9f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[ Bボタン ] タイトルへ戻る (TITLE)",
-                        Vector2(btnX, panelY + 474.0f), btnFontSize,
-                        Vector4(0.9f, 0.9f, 0.9f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-  } else {
-    draw.DrawMSDFString("[ ESC ] ゲームを再開 (RESUME)",
-                        Vector2(btnX, panelY + 360.0f), btnFontSize,
-                        Vector4(0.3f, 0.9f, 1.0f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[  3  ] 音量設定 (SETTINGS)",
-                        Vector2(btnX, panelY + 398.0f), btnFontSize,
-                        Vector4(1.0f, 0.85f, 0.2f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[  1  ] 最初からリスタート (RESTART)",
-                        Vector2(btnX, panelY + 436.0f), btnFontSize,
-                        Vector4(0.9f, 0.9f, 0.9f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    draw.DrawMSDFString("[  2  ] タイトルへ戻る (TITLE)",
-                        Vector2(btnX, panelY + 474.0f), btnFontSize,
-                        Vector4(0.9f, 0.9f, 0.9f, 1.0f), true,
+  struct BossPauseMenuRow {
+    const char *labels[2]; // [0]: Keyboard, [1]: Pad
+    float offsetY;
+    Vector4 color;
+  };
+  static constexpr BossPauseMenuRow kBossPauseRows[4] = {
+      {{"[ ESC ] ゲームを再開 (RESUME)", "[ START ] ゲームを再開 (RESUME)"},
+       360.0f, {0.3f, 0.9f, 1.0f, 1.0f}},
+      {{"[  3  ] 音量設定 (SETTINGS)", "[ Xボタン ] 音量設定 (SETTINGS)"},
+       398.0f, {1.0f, 0.85f, 0.2f, 1.0f}},
+      {{"[  1  ] 最初からリスタート (RESTART)", "[ Aボタン ] 最初からリスタート (RESTART)"},
+       436.0f, {0.9f, 0.9f, 0.9f, 1.0f}},
+      {{"[  2  ] タイトルへ戻る (TITLE)", "[ Bボタン ] タイトルへ戻る (TITLE)"},
+       474.0f, {0.9f, 0.9f, 0.9f, 1.0f}},
+  };
+  const size_t deviceIdx = isPad ? 1 : 0;
+  for (const auto &row : kBossPauseRows) {
+    draw.DrawMSDFString(row.labels[deviceIdx], Vector2(btnX, panelY + row.offsetY),
+                        btnFontSize, row.color, true,
                         Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
   }
 }
@@ -1269,9 +1257,12 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
                           Vector4(1.0f, 0.95f, 0.25f, 1.0f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.16f, 0.14f);
     } else {
-      Vector4 rankColor = (i == 0)   ? Vector4(1.0f, 0.9f, 0.2f, 1.0f)
-                          : (i == 1) ? Vector4(0.85f, 0.85f, 0.9f, 1.0f)
-                                     : Vector4(0.85f, 0.65f, 0.45f, 1.0f);
+      static constexpr std::array<Vector4, 3> kTopRankColors = {{
+          {1.0f, 0.9f, 0.2f, 1.0f},   // 1位: 金
+          {0.85f, 0.85f, 0.9f, 1.0f}, // 2位: 銀
+          {0.85f, 0.65f, 0.45f, 1.0f},// 3位: 銅
+      }};
+      const Vector4 &rankColor = kTopRankColors[static_cast<size_t>((std::min)(i, 2))];
       draw.DrawMSDFString(rBuf, itemPos, kGameOverRankItemFontSize,
                           rankColor, true, Vector4(0.0f, 0.0f, 0.0f, 1.0f),
                           0.06f, 0.0f);
@@ -1356,9 +1347,12 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
                           Vector4(1.0f, 0.95f, 0.25f, 1.0f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.16f, 0.14f);
     } else {
-      Vector4 rankColor = (i == 0)   ? Vector4(1.0f, 0.9f, 0.2f, 1.0f)
-                          : (i == 1) ? Vector4(0.85f, 0.85f, 0.9f, 1.0f)
-                                     : Vector4(0.85f, 0.65f, 0.45f, 1.0f);
+      static constexpr std::array<Vector4, 3> kTopRankColors = {{
+          {1.0f, 0.9f, 0.2f, 1.0f},   // 1位: 金
+          {0.85f, 0.85f, 0.9f, 1.0f}, // 2位: 銀
+          {0.85f, 0.65f, 0.45f, 1.0f},// 3位: 銅
+      }};
+      const Vector4 &rankColor = kTopRankColors[static_cast<size_t>((std::min)(i, 2))];
       draw.DrawMSDFString(rBuf, itemPos, kGameOverRankItemFontSize,
                           rankColor, true, Vector4(0.0f, 0.0f, 0.0f, 1.0f),
                           0.06f, 0.0f);
@@ -1399,20 +1393,15 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
   DrawDivider(draw, kGameOverDividerPos2 + dropOffset, kGameOverDividerSize.x,
               Vector4(0.55f, 0.88f, 1.0f, 0.82f));
 
-  bool isOverPad = GamePadInput::IsConnected();
-  if (isOverPad) {
-    draw.DrawMSDFString("[ Aボタン ] もう一度プレイ (RESTART)   |   [ Bボタン ] "
-                        "タイトルへ戻る (TITLE)",
-                        kGameOverBottomBtnPos + dropOffset, kGameOverBottomBtnFontSize,
-                        Vector4(0.9f, 0.95f, 1.0f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-  } else {
-    draw.DrawMSDFString("[ 1キー ] もう一度プレイ (RESTART)   |   [ 2キー ] "
-                        "タイトルへ戻る (TITLE)",
-                        kGameOverBottomBtnPos + dropOffset, kGameOverBottomBtnFontSize,
-                        Vector4(0.9f, 0.95f, 1.0f, 1.0f), true,
-                        Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-  }
+  const size_t overDeviceIdx = GamePadInput::IsConnected() ? 1 : 0;
+  static constexpr const char *kResultBottomGuides[2] = {
+      "[ 1キー ] もう一度プレイ (RESTART)   |   [ 2キー ] タイトルへ戻る (TITLE)",
+      "[ Aボタン ] もう一度プレイ (RESTART)   |   [ Bボタン ] タイトルへ戻る (TITLE)",
+  };
+  draw.DrawMSDFString(kResultBottomGuides[overDeviceIdx],
+                      kGameOverBottomBtnPos + dropOffset, kGameOverBottomBtnFontSize,
+                      Vector4(0.9f, 0.95f, 1.0f, 1.0f), true,
+                      Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
 
   // ==========================================
   // 右側サブパネル: 獲得実績（名前のみ一覧表示）
@@ -1479,15 +1468,9 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
       float boxY = itemY - 2.0f;
       float boxW = kResultAchPanelSize.x - (canScroll ? 34.0f : 24.0f);
 
-      // レア度に応じた枠色（コモン: 白 / レア: 緑 / スーパーレア: 紫 / シークレット: 金）
-      Vector4 frameColor = Vector4(1.0f, 1.0f, 1.0f, 0.90f);
-      if (ach->GetRarity() == AchievementRarity::Rare) {
-        frameColor = Vector4(0.20f, 0.95f, 0.35f, 0.90f);
-      } else if (ach->GetRarity() == AchievementRarity::SuperRare) {
-        frameColor = Vector4(0.75f, 0.30f, 1.0f, 0.90f);
-      } else if (ach->GetRarity() == AchievementRarity::Secret) {
-        frameColor = Vector4(1.0f, 0.84f, 0.0f, 0.95f);
-      }
+      // レア度に応じた枠色（メタデータテーブル参照）
+      Vector4 frameColor = GetAchievementRarityMeta(ach->GetRarity()).borderColor;
+      frameColor.w = (ach->GetRarity() == AchievementRarity::Secret) ? 0.95f : 0.90f;
 
       // 背景と氷クリスタル枠線（レア度色ティント）
       DrawTintedCard(draw, Vector2(boxX, boxY), Vector2(boxW, boxH),
@@ -1559,8 +1542,11 @@ void GameHUD::DrawResultHUD(Draw &draw, const GameHUDContext &ctx) {
           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
 
       // スクロール操作ガイド
-      const char *scrollGuide = isOverPad ? "[十字 / スティック] スクロール"
-                                          : "[↑↓ / W S] スクロール";
+      static constexpr const char *kScrollGuides[2] = {
+          "[↑↓ / W S] スクロール",
+          "[十字 / スティック] スクロール",
+      };
+      const char *scrollGuide = kScrollGuides[overDeviceIdx];
       float guideFontSize = 14.0f;
       float guideW = tr ? tr->MeasureString(scrollGuide, guideFontSize).x : 170.0f;
       draw.DrawMSDFString(
@@ -1667,29 +1653,71 @@ void GameHUD::DrawTitleHUD(Draw &draw, const GameHUDContext &ctx) {
     const float inputBarY = 352.0f + elementsOffsetY;
     const bool isNameSelected = (ctx.titleMenuIndex == 0);
     const bool isEditing = isNameSelected && ctx.isEditingTitlePlayerName;
+    const size_t nameBarState = isEditing ? 2 : (isNameSelected ? 1 : 0);
+
+    struct NameBarStyle {
+      const char *label;
+      Vector4 labelColor;
+      Vector4 borderBase;
+      Vector3 borderPulseDelta;
+      float bgAlphaScale;
+      Vector4 prefixColor;
+      Vector4 textColor;
+      const char *subGuide;
+      Vector4 subGuideColor;
+    };
+    static constexpr NameBarStyle kNameBarStyles[3] = {
+        // 0: Normal
+        {
+            "プレイヤー名",
+            {0.65f, 0.75f, 0.85f, 0.80f},
+            {0.42f, 0.62f, 0.80f, 0.80f}, {0.0f, 0.0f, 0.0f},
+            0.85f,
+            {0.60f, 0.70f, 0.80f, 0.80f},
+            {0.85f, 0.90f, 0.95f, 0.90f},
+            nullptr, {1.0f, 1.0f, 1.0f, 1.0f},
+        },
+        // 1: Selected
+        {
+            "プレイヤー名 [ SPACE編集 ]",
+            {0.40f, 0.95f, 1.0f, 1.0f},
+            {0.25f, 0.85f, 1.0f, 1.0f}, {0.20f, 0.15f, 0.0f},
+            0.95f,
+            {0.30f, 0.90f, 1.0f, 1.0f},
+            {1.0f, 1.0f, 1.0f, 1.0f},
+            "プレイヤー名登録", {0.45f, 0.92f, 1.0f, 0.90f},
+        },
+        // 2: Editing
+        {
+            "プレイヤー名 [ ENTER決定 ]",
+            {1.0f, 0.85f, 0.20f, 1.0f},
+            {1.0f, 0.80f, 0.22f, 1.0f}, {0.0f, 0.20f, 0.0f},
+            0.98f,
+            {1.0f, 0.85f, 0.20f, 1.0f},
+            {1.0f, 0.98f, 0.60f, 1.0f},
+            "キーボード直接入力", {1.0f, 0.85f, 0.25f, 0.95f},
+        },
+    };
+    const auto &nbStyle = kNameBarStyles[nameBarState];
+    auto withMenuAlpha = [menuAlpha](Vector4 c) {
+      c.w *= menuAlpha;
+      return c;
+    };
 
     // 見出しラベル
-    const char *nameLabel = isEditing ? "プレイヤー名 [ ENTER決定 ]"
-                                      : (isNameSelected ? "プレイヤー名 [ SPACE編集 ]"
-                                                        : "プレイヤー名");
-    draw.DrawMSDFString(nameLabel, Vector2(inputBarX + 4.0f, inputBarY - 18.0f), 12.5f,
-                        isEditing ? Vector4(1.0f, 0.85f, 0.2f, menuAlpha)
-                                  : (isNameSelected ? Vector4(0.4f, 0.95f, 1.0f, menuAlpha)
-                                                    : Vector4(0.65f, 0.75f, 0.85f, 0.8f * menuAlpha)),
+    draw.DrawMSDFString(nbStyle.label, Vector2(inputBarX + 4.0f, inputBarY - 18.0f), 12.5f,
+                        withMenuAlpha(nbStyle.labelColor),
                         true, Vector4(0.0f, 0.0f, 0.0f, menuAlpha), 0.08f);
 
     // 名前入力バー枠（氷クリスタルカード枠：選択時はシアンパルス、編集中はゴールドパルス発光）
     float pulse = 0.5f + 0.5f * sinf(ctx.uiTimer * 4.0f);
-    Vector4 borderColor = isEditing
-        ? Vector4(1.0f, 0.80f + 0.20f * pulse, 0.22f, menuAlpha)
-        : (isNameSelected
-            ? Vector4(0.25f + 0.20f * pulse, 0.85f + 0.15f * pulse, 1.0f, menuAlpha)
-            : Vector4(0.42f, 0.62f, 0.80f, 0.80f * menuAlpha));
-    float bgAlpha = isEditing ? (0.98f * menuAlpha)
-                              : (isNameSelected ? (0.95f * menuAlpha)
-                                                : (0.85f * menuAlpha));
+    Vector4 borderColor(nbStyle.borderBase.x + nbStyle.borderPulseDelta.x * pulse,
+                        nbStyle.borderBase.y + nbStyle.borderPulseDelta.y * pulse,
+                        nbStyle.borderBase.z + nbStyle.borderPulseDelta.z * pulse,
+                        nbStyle.borderBase.w * menuAlpha);
     DrawTintedCard(draw, Vector2(inputBarX, inputBarY),
-                   Vector2(inputBarW, inputBarH), borderColor, bgAlpha, 12.0f);
+                   Vector2(inputBarW, inputBarH), borderColor,
+                   nbStyle.bgAlphaScale * menuAlpha, 12.0f);
 
     // プレイヤー名文字列と点滅カーソル
     std::string displayName = (ctx.titlePlayerName && !ctx.titlePlayerName->empty())
@@ -1703,24 +1731,18 @@ void GameHUD::DrawTitleHUD(Draw &draw, const GameHUDContext &ctx) {
 
     // "名前:" プレフィックス
     draw.DrawMSDFString("名前:", Vector2(inputBarX + 10.0f, inputBarY + 12.0f), 15.0f,
-                        isEditing ? Vector4(1.0f, 0.85f, 0.2f, menuAlpha)
-                                  : (isNameSelected ? Vector4(0.3f, 0.9f, 1.0f, menuAlpha)
-                                                    : Vector4(0.6f, 0.7f, 0.8f, 0.8f * menuAlpha)),
+                        withMenuAlpha(nbStyle.prefixColor),
                         true, Vector4(0.0f, 0.0f, 0.0f, menuAlpha), 0.07f);
 
     // プレイヤー名
     draw.DrawMSDFString(textWithCursor, Vector2(inputBarX + 56.0f, inputBarY + 10.0f), 19.0f,
-                        isEditing ? Vector4(1.0f, 0.98f, 0.6f, menuAlpha)
-                                  : (isNameSelected ? Vector4(1.0f, 1.0f, 1.0f, menuAlpha)
-                                                    : Vector4(0.85f, 0.9f, 0.95f, 0.9f * menuAlpha)),
+                        withMenuAlpha(nbStyle.textColor),
                         true, Vector4(0.0f, 0.0f, 0.0f, menuAlpha), 0.09f);
 
     // 選択時に右側に日本語補足ガイドを表示
-    if (isNameSelected) {
-      const char *nameSub = isEditing ? "キーボード直接入力" : "プレイヤー名登録";
-      draw.DrawMSDFString(nameSub, Vector2(inputBarX + inputBarW + 12.0f, inputBarY + 13.0f), 14.0f,
-                          isEditing ? Vector4(1.0f, 0.85f, 0.25f, 0.95f * menuAlpha)
-                                    : Vector4(0.45f, 0.92f, 1.0f, 0.9f * menuAlpha),
+    if (nbStyle.subGuide) {
+      draw.DrawMSDFString(nbStyle.subGuide, Vector2(inputBarX + inputBarW + 12.0f, inputBarY + 13.0f), 14.0f,
+                          withMenuAlpha(nbStyle.subGuideColor),
                           true, Vector4(0.0f, 0.0f, 0.0f, menuAlpha), 0.07f);
     }
 
@@ -1735,6 +1757,19 @@ void GameHUD::DrawTitleHUD(Draw &draw, const GameHUDContext &ctx) {
         "5. 設定",
         "6. ゲーム終了"
     };
+    struct TitleMenuRowStyle {
+      float textOffsetY;
+      float fontSize;
+      Vector4 textColor;
+      Vector4 outlineColor;
+      float outlineWidth;
+    };
+    static constexpr TitleMenuRowStyle kMenuRowStyles[2] = {
+        // 0: Normal
+        {8.0f, 17.5f, {0.75f, 0.85f, 0.95f, 0.75f}, {0.0f, 0.0f, 0.0f, 0.75f}, 0.08f},
+        // 1: Selected
+        {7.0f, 18.5f, {1.0f, 0.96f, 0.50f, 1.0f},   {0.05f, 0.15f, 0.30f, 1.0f}, 0.12f},
+    };
     constexpr int kMenuCount = 6;
     const float menuStartY = 410.0f + elementsOffsetY;
     const float menuRowH = 41.0f;
@@ -1744,31 +1779,18 @@ void GameHUD::DrawTitleHUD(Draw &draw, const GameHUDContext &ctx) {
       int itemIndex = i + 1; // 0 は PlayerName
       bool isSelected = (ctx.titleMenuIndex == itemIndex);
       float rowY = menuStartY + i * menuRowH;
+      const auto &rowStyle = kMenuRowStyles[isSelected ? 1 : 0];
 
+      DrawButtonFrame(draw, Vector2(menuPanelX, rowY),
+                      Vector2(menuPanelW, 38.0f), isSelected, menuAlpha);
       if (isSelected) {
-        // 選択中クリスタルボタン背景
-        DrawButtonFrame(draw, Vector2(menuPanelX, rowY),
-                        Vector2(menuPanelW, 38.0f), true, menuAlpha);
-
-        // カーソル記号
         draw.DrawMSDFString("▶", Vector2(menuPanelX + 10.0f, rowY + 7.0f), 18.5f,
                             Vector4(1.0f, 0.85f, 0.2f, menuAlpha), true,
                             Vector4(0.0f, 0.0f, 0.0f, menuAlpha), 0.10f);
-
-        // テキスト
-        draw.DrawMSDFString(menuLabels[i], Vector2(menuPanelX + 28.0f, rowY + 7.0f), 18.5f,
-                            Vector4(1.0f, 0.96f, 0.5f, menuAlpha), true,
-                            Vector4(0.05f, 0.15f, 0.3f, menuAlpha), 0.12f);
-      } else {
-        // 非選択クリスタルボタン背景
-        DrawButtonFrame(draw, Vector2(menuPanelX, rowY),
-                        Vector2(menuPanelW, 38.0f), false, menuAlpha);
-
-        // テキスト
-        draw.DrawMSDFString(menuLabels[i], Vector2(menuPanelX + 28.0f, rowY + 8.0f), 17.5f,
-                            Vector4(0.75f, 0.85f, 0.95f, 0.75f * menuAlpha), true,
-                            Vector4(0.0f, 0.0f, 0.0f, 0.75f * menuAlpha), 0.08f);
       }
+      draw.DrawMSDFString(menuLabels[i], Vector2(menuPanelX + 28.0f, rowY + rowStyle.textOffsetY),
+                          rowStyle.fontSize, withMenuAlpha(rowStyle.textColor), true,
+                          withMenuAlpha(rowStyle.outlineColor), rowStyle.outlineWidth);
     }
   }
 
@@ -2046,15 +2068,9 @@ void GameHUD::DrawTitleAchievementsModal(Draw &draw, const GameHUDContext &ctx) 
     const float cardX = (col == 0) ? startXLeft : startXRight;
     const float cardY = startY + row * rowStepY;
 
-    // レア度に応じた枠の色（コモン: 白 / レア: 緑 / スーパーレア: 紫 / シークレット: 金）
-    Vector4 frameMainColor = Vector4(1.0f, 1.0f, 1.0f, 0.95f);
-    if (ach->GetRarity() == AchievementRarity::Rare) {
-      frameMainColor = Vector4(0.20f, 0.95f, 0.35f, 0.95f);
-    } else if (ach->GetRarity() == AchievementRarity::SuperRare) {
-      frameMainColor = Vector4(0.75f, 0.30f, 1.0f, 0.95f);
-    } else if (ach->GetRarity() == AchievementRarity::Secret) {
-      frameMainColor = Vector4(1.0f, 0.84f, 0.0f, 0.95f);
-    }
+    // レア度に応じた枠の色（メタデータテーブル参照）
+    Vector4 frameMainColor = GetAchievementRarityMeta(ach->GetRarity()).borderColor;
+    frameMainColor.w = 0.95f;
 
     // カード背景＆氷クリスタル外枠（レア度色ティント）
     DrawTintedCard(draw, Vector2(cardX, cardY), Vector2(colWidth, cardHeight),
@@ -2248,25 +2264,29 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
     const float btnW = 180.0f;
     const float btnH = 26.0f;
 
-    Vector4 btnBgTint = ctx.showActionGuideLines
-        ? Vector4(0.45f, 1.0f, 0.65f, isGuideSelected ? 0.98f : 0.85f)
-        : Vector4(1.0f, 0.45f, 0.45f, isGuideSelected ? 0.98f : 0.85f);
-    Vector4 borderCol = isGuideSelected
-        ? Vector4(1.0f, 0.88f, 0.28f, 1.0f)
-        : (ctx.showActionGuideLines ? Vector4(0.28f, 0.90f, 0.50f, 0.90f)
-                                    : Vector4(0.92f, 0.36f, 0.36f, 0.90f));
+    struct GuideToggleStyle {
+      Vector4 bgTint;
+      Vector4 borderCol;
+      const char *stateStr;
+      Vector4 textCol;
+    };
+    // [isOn (0:OFF, 1:ON)][isSelected (0:Normal, 1:Selected)]
+    static constexpr GuideToggleStyle kToggleStyles[2][2] = {
+        {
+            {{1.0f, 0.45f, 0.45f, 0.85f}, {0.92f, 0.36f, 0.36f, 0.90f}, "   OFF    ", {0.85f, 0.35f, 0.35f, 0.90f}},
+            {{1.0f, 0.45f, 0.45f, 0.98f}, {1.0f, 0.88f, 0.28f, 1.0f},   "◀  OFF  ▶", {1.0f, 0.45f, 0.45f, 1.0f}},
+        },
+        {
+            {{0.45f, 1.0f, 0.65f, 0.85f}, {0.28f, 0.90f, 0.50f, 0.90f}, "    ON     ", {0.20f, 0.85f, 0.40f, 0.90f}},
+            {{0.45f, 1.0f, 0.65f, 0.98f}, {1.0f, 0.88f, 0.28f, 1.0f},   "◀   ON   ▶", {0.30f, 1.0f, 0.50f, 1.0f}},
+        },
+    };
+    const auto &tStyle = kToggleStyles[ctx.showActionGuideLines ? 1 : 0][isGuideSelected ? 1 : 0];
     DrawTintedBadge(draw, Vector2(btnX, btnY), Vector2(btnW, btnH),
-                    btnBgTint, borderCol);
+                    tStyle.bgTint, tStyle.borderCol);
 
-    // ON/OFF テキスト
-    const char *stateStr = isGuideSelected
-        ? (ctx.showActionGuideLines ? "◀   ON   ▶" : "◀  OFF  ▶")
-        : (ctx.showActionGuideLines ? "    ON     " : "   OFF    ");
-    Vector4 textCol = ctx.showActionGuideLines
-        ? (isGuideSelected ? Vector4(0.3f, 1.0f, 0.5f, 1.0f) : Vector4(0.2f, 0.85f, 0.4f, 0.9f))
-        : (isGuideSelected ? Vector4(1.0f, 0.45f, 0.45f, 1.0f) : Vector4(0.85f, 0.35f, 0.35f, 0.9f));
-    draw.DrawMSDFString(stateStr, Vector2(btnX + 38.0f, btnY + 4.0f), 17.0f,
-                        textCol, true, Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
+    draw.DrawMSDFString(tStyle.stateStr, Vector2(btnX + 38.0f, btnY + 4.0f), 17.0f,
+                        tStyle.textCol, true, Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
   }
 
   // その他オプション項目 (初期設定に戻す / 設定を保存して閉じる)
@@ -2279,6 +2299,16 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
       {"設定を保存して閉じる (SAVE & CLOSE)", "[ ENTER / Aボタン で確定 ]"}
   };
 
+  struct SettingsActionStyle {
+    float fontSize;
+    Vector4 textColor;
+    float outlineWidth;
+  };
+  static constexpr SettingsActionStyle kActionStyles[2] = {
+      {17.0f, {0.80f, 0.85f, 0.92f, 0.80f}, 0.06f}, // Normal
+      {18.0f, {1.0f, 0.95f, 0.40f, 1.0f},   0.08f}, // Selected
+  };
+
   const float actionStartY = itemStartY + 4 * rowH + 8.0f;
   const float actionRowH = 46.0f;
 
@@ -2286,6 +2316,7 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
     int itemIdx = 4 + i;
     bool isSelected = (ctx.settingsMenuIndex == itemIdx);
     float rowY = actionStartY + i * actionRowH;
+    const auto &aStyle = kActionStyles[isSelected ? 1 : 0];
 
     DrawButtonFrame(draw, Vector2(contentX, rowY), Vector2(contentW, 40.0f),
                     isSelected, 1.0f);
@@ -2293,17 +2324,12 @@ void GameHUD::DrawSettingsModal(Draw &draw, const GameHUDContext &ctx) {
       draw.DrawMSDFString("▶", Vector2(contentX + 12.0f, rowY + 10.0f), 18.0f,
                           Vector4(1.0f, 0.85f, 0.2f, 1.0f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.10f);
-      draw.DrawMSDFString(actions[i].label, Vector2(contentX + 32.0f, rowY + 9.0f), 18.0f,
-                          Vector4(1.0f, 0.95f, 0.4f, 1.0f), true,
-                          Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.08f);
       draw.DrawMSDFString(actions[i].guide, Vector2(contentX + 410.0f, rowY + 10.0f), 15.0f,
                           Vector4(0.4f, 0.95f, 1.0f, 0.95f), true,
                           Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.07f);
-    } else {
-      draw.DrawMSDFString(actions[i].label, Vector2(contentX + 32.0f, rowY + 9.0f), 17.0f,
-                          Vector4(0.8f, 0.85f, 0.92f, 0.8f), true,
-                          Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.06f);
     }
+    draw.DrawMSDFString(actions[i].label, Vector2(contentX + 32.0f, rowY + 9.0f), aStyle.fontSize,
+                        aStyle.textColor, true, Vector4(0.0f, 0.0f, 0.0f, 1.0f), aStyle.outlineWidth);
   }
 
   // 下部フッター案内

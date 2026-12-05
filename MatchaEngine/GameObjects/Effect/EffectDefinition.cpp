@@ -80,15 +80,21 @@ void EffectDefinition::CreateVertexData() {
     vertexSize_ = 6;
     float hw = shapeData_.planeSize.x;
     float hh = shapeData_.planeSize.y;
-    float yMin = -hh;
-    float yMax = hh;
-    if (shapeData_.planePivot == 1) { // Bottom (底面)
-      yMin = 0.0f;
-      yMax = hh * 2.0f;
-    } else if (shapeData_.planePivot == 2) { // Top (上面)
-      yMin = -hh * 2.0f;
-      yMax = 0.0f;
-    }
+    struct PlanePivotYFactor {
+      float minMul;
+      float maxMul;
+    };
+    static constexpr PlanePivotYFactor kPivotFactors[3] = {
+        {-1.0f, 1.0f}, // 0: Center
+        {0.0f,  2.0f}, // 1: Bottom (底面)
+        {-2.0f, 0.0f}, // 2: Top (上面)
+    };
+    const int pivotIdx =
+        (shapeData_.planePivot >= 0 && shapeData_.planePivot < 3)
+            ? shapeData_.planePivot
+            : 0;
+    float yMin = hh * kPivotFactors[pivotIdx].minMul;
+    float yMax = hh * kPivotFactors[pivotIdx].maxMul;
     float xMin = -hw + shapeData_.planeOffset.x;
     float xMax = hw + shapeData_.planeOffset.x;
     yMin += shapeData_.planeOffset.y;
@@ -597,18 +603,19 @@ void EffectDefinition::DispatchGPUParticle(
       commandList->SetComputeRootSignature(cp->GetRootSignature(emitShader));
       commandList->SetPipelineState(cp->GetPipelineState(emitShader));
 
-      if (isBoxEmitter_) {
-        UINT pEmitter = cp->GetRootParameterIndex(emitShader, "gEmitterBox");
-        if (pEmitter != static_cast<UINT>(-1)) {
-          commandList->SetComputeRootConstantBufferView(
-              pEmitter, emitterBoxResource_->GetGPUVirtualAddress());
-        }
-      } else {
-        UINT pEmitter = cp->GetRootParameterIndex(emitShader, "gEmitterSphere");
-        if (pEmitter != static_cast<UINT>(-1)) {
-          commandList->SetComputeRootConstantBufferView(
-              pEmitter, emitterSphereResource_->GetGPUVirtualAddress());
-        }
+      struct EmitterCbvBinding {
+        const char *paramName;
+        ID3D12Resource *resource;
+      };
+      const EmitterCbvBinding bindings[2] = {
+          {"gEmitterSphere", emitterSphereResource_.Get()},
+          {"gEmitterBox",    emitterBoxResource_.Get()},
+      };
+      const auto &binding = bindings[isBoxEmitter_ ? 1 : 0];
+      UINT pEmitter = cp->GetRootParameterIndex(emitShader, binding.paramName);
+      if (pEmitter != static_cast<UINT>(-1) && binding.resource) {
+        commandList->SetComputeRootConstantBufferView(
+            pEmitter, binding.resource->GetGPUVirtualAddress());
       }
 
       if (perFrameData_) {

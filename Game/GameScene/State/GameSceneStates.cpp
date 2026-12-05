@@ -195,42 +195,44 @@ std::unique_ptr<IGameSceneState> TitleSceneState::Update(GameScene &scene) {
         }
       }
 
-      switch (scene.GetTitleMenuIndex()) {
-      case GameScene::TitleMenuItem::GameStart:
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::Start);
-        scene.StartGame();
-        break;
+      struct TitleMenuAction {
+        GameScene::TitleMenuItem item;
+        SoundManager::SE se;
+        void (*execute)(GameScene &);
+      };
+      static constexpr TitleMenuAction kTitleMenuActions[] = {
+          {GameScene::TitleMenuItem::GameStart, SoundManager::SE::Start,
+           [](GameScene &s) { s.StartGame(); }},
+          {GameScene::TitleMenuItem::Ranking, SoundManager::SE::ItemGet,
+           [](GameScene &s) {
+             FirebaseRankingManager::GetInstance()->FetchBothRankingsAsync(10);
+             s.SetTitleSubView(GameScene::TitleSubView::Ranking);
+           }},
+          {GameScene::TitleMenuItem::Achievements, SoundManager::SE::ItemGet,
+           [](GameScene &s) {
+             s.SetTitleAchievementPage(0);
+             s.SetTitleSubView(GameScene::TitleSubView::Achievements);
+           }},
+          {GameScene::TitleMenuItem::HowToPlay, SoundManager::SE::ItemGet,
+           [](GameScene &s) {
+             s.SetTitleSubView(GameScene::TitleSubView::HowToPlay);
+           }},
+          {GameScene::TitleMenuItem::Settings, SoundManager::SE::ItemGet,
+           [](GameScene &s) {
+             s.SetSettingsMenuIndex(0);
+             s.SetTitleSubView(GameScene::TitleSubView::Settings);
+           }},
+          {GameScene::TitleMenuItem::Exit, SoundManager::SE::Start,
+           [](GameScene &) { PostQuitMessage(0); }},
+      };
 
-      case GameScene::TitleMenuItem::Ranking:
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
-        FirebaseRankingManager::GetInstance()->FetchBothRankingsAsync(10);
-        scene.SetTitleSubView(GameScene::TitleSubView::Ranking);
-        break;
-
-      case GameScene::TitleMenuItem::Achievements:
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
-        scene.SetTitleAchievementPage(0);
-        scene.SetTitleSubView(GameScene::TitleSubView::Achievements);
-        break;
-
-      case GameScene::TitleMenuItem::HowToPlay:
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
-        scene.SetTitleSubView(GameScene::TitleSubView::HowToPlay);
-        break;
-
-      case GameScene::TitleMenuItem::Settings:
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
-        scene.SetSettingsMenuIndex(0);
-        scene.SetTitleSubView(GameScene::TitleSubView::Settings);
-        break;
-
-      case GameScene::TitleMenuItem::Exit:
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::Start);
-        PostQuitMessage(0);
-        break;
-
-      default:
-        break;
+      const auto selectedItem = scene.GetTitleMenuIndex();
+      for (const auto &action : kTitleMenuActions) {
+        if (action.item == selectedItem) {
+          SoundManager::GetInstance()->PlaySE(action.se);
+          action.execute(scene);
+          break;
+        }
       }
     }
   }
@@ -477,23 +479,24 @@ std::unique_ptr<IGameSceneState> PlayerHitSceneState::Update(GameScene &scene) {
     bool isDistFirst = scoreMgr->IsDistanceFirstPlace();
 
     if (scene.IsForceFirstPlaceCutInTest() || isScoreFirst || isDistFirst) {
-      RankingCutinEffect::CutinType type = RankingCutinEffect::CutinType::Score;
-      if (isScoreFirst && isDistFirst) {
-        type = RankingCutinEffect::CutinType::Double;
-      } else if (isDistFirst) {
-        type = RankingCutinEffect::CutinType::Distance;
-      } else if (isScoreFirst) {
-        type = RankingCutinEffect::CutinType::Score;
-      } else {
-        int testType = scene.GetTestCutinType();
-        if (testType == 1) {
-          type = RankingCutinEffect::CutinType::Distance;
-        } else if (testType == 2) {
-          type = RankingCutinEffect::CutinType::Double;
-        } else {
-          type = RankingCutinEffect::CutinType::Score;
-        }
-      }
+      static constexpr RankingCutinEffect::CutinType kCutinByFlags[4] = {
+          RankingCutinEffect::CutinType::Score,    // 0b00: fallback
+          RankingCutinEffect::CutinType::Score,    // 0b01: Scoreのみ
+          RankingCutinEffect::CutinType::Distance, // 0b10: Distanceのみ
+          RankingCutinEffect::CutinType::Double,   // 0b11: 両方1位
+      };
+      static constexpr RankingCutinEffect::CutinType kTestCutinTable[3] = {
+          RankingCutinEffect::CutinType::Score,
+          RankingCutinEffect::CutinType::Distance,
+          RankingCutinEffect::CutinType::Double,
+      };
+      const int flagMask =
+          (isScoreFirst ? 1 : 0) | (isDistFirst ? 2 : 0);
+      const int testIdx = scene.GetTestCutinType();
+      const RankingCutinEffect::CutinType type =
+          (flagMask != 0)
+              ? kCutinByFlags[flagMask]
+              : kTestCutinTable[(testIdx >= 0 && testIdx < 3) ? testIdx : 0];
 
       return std::make_unique<FirstPlaceCutInSceneState>(type);
     }

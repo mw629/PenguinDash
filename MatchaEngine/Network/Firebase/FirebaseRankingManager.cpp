@@ -294,6 +294,18 @@ std::vector<RankingEntry> FirebaseRankingManager::QueryFirestoreSync(
   return results;
 }
 
+namespace {
+constexpr std::array<const char*, 2> kRankingSortFieldNames = {
+    "score",    // RankingSortField::Score
+    "distance", // RankingSortField::Distance
+};
+
+size_t ToSortFieldIndex(RankingSortField field) {
+  const size_t idx = static_cast<size_t>(field);
+  return (idx < kRankingSortFieldNames.size()) ? idx : 0;
+}
+} // namespace
+
 void FirebaseRankingManager::FetchRankingAsync(
     int limit,
     FetchRankingCallback callback) {
@@ -304,17 +316,19 @@ void FirebaseRankingManager::FetchRankingAsync(
     RankingSortField sortField,
     int limit,
     FetchRankingCallback callback) {
+  const size_t fieldIdx = ToSortFieldIndex(sortField);
+
   if (!IsConfigured()) {
     lastStatusMessage_ = "ランキング取得不可: My.env に FIREBASE_PROJECT_ID または FIREBASE_API_KEY が設定されていません";
     if (callback) {
-      callback(false, (sortField == RankingSortField::Distance) ? cachedDistanceRankings_ : cachedScoreRankings_, lastStatusMessage_);
+      callback(false, cachedRankings_[fieldIdx], lastStatusMessage_);
     }
     return;
   }
 
   if (isFetching_) {
     if (callback) {
-      callback(false, (sortField == RankingSortField::Distance) ? cachedDistanceRankings_ : cachedScoreRankings_, "別のランキング取得処理がすでに実行中です。");
+      callback(false, cachedRankings_[fieldIdx], "別のランキング取得処理がすでに実行中です。");
     }
     return;
   }
@@ -326,28 +340,23 @@ void FirebaseRankingManager::FetchRankingAsync(
   std::string projectId = projectId_;
   std::string apiKey = apiKey_;
   std::string collection = collectionName_;
-  std::string sortFieldStr = (sortField == RankingSortField::Distance) ? "distance" : "score";
+  std::string sortFieldStr = kRankingSortFieldNames[fieldIdx];
 
-  std::thread([this, sortField, fetchLimit, projectId, apiKey, collection, sortFieldStr, callback]() {
+  std::thread([this, fieldIdx, fetchLimit, projectId, apiKey, collection, sortFieldStr, callback]() {
     bool success = false;
     std::string msg;
     auto results = QueryFirestoreSync(projectId, apiKey, collection, sortFieldStr, fetchLimit, success, msg);
 
     {
       std::lock_guard<std::mutex> lock(this->queueMutex_);
-      this->mainThreadQueue_.push([this, sortField, success, results, msg, callback]() {
+      this->mainThreadQueue_.push([this, fieldIdx, success, results, msg, callback]() {
         this->isFetching_ = false;
         if (success) {
-          if (sortField == RankingSortField::Distance) {
-            this->cachedDistanceRankings_ = results;
-          } else {
-            this->cachedScoreRankings_ = results;
-          }
+          this->cachedRankings_[fieldIdx] = results;
         }
         this->lastStatusMessage_ = msg;
         if (callback) {
-          const auto& outRankings = (sortField == RankingSortField::Distance) ? this->cachedDistanceRankings_ : this->cachedScoreRankings_;
-          callback(success, outRankings, msg);
+          callback(success, this->cachedRankings_[fieldIdx], msg);
         }
       });
     }
@@ -381,26 +390,27 @@ void FirebaseRankingManager::FetchBothRankingsAsync(
   std::string collection = collectionName_;
 
   std::thread([this, fetchLimit, projectId, apiKey, collection, callback]() {
-    bool scoreSuccess = false;
-    std::string scoreMsg;
-    auto scoreRankings = QueryFirestoreSync(projectId, apiKey, collection, "score", fetchLimit, scoreSuccess, scoreMsg);
+    std::array<bool, 2> successes = { false, false };
+    std::array<std::string, 2> msgs;
+    std::array<std::vector<RankingEntry>, 2> fetchedRankings;
 
-    bool distSuccess = false;
-    std::string distMsg;
-    auto distRankings = QueryFirestoreSync(projectId, apiKey, collection, "distance", fetchLimit, distSuccess, distMsg);
+    for (size_t i = 0; i < kRankingSortFieldNames.size(); ++i) {
+      fetchedRankings[i] = QueryFirestoreSync(
+          projectId, apiKey, collection, kRankingSortFieldNames[i], fetchLimit,
+          successes[i], msgs[i]);
+    }
 
-    bool overallSuccess = scoreSuccess || distSuccess;
-    std::string finalMsg = overallSuccess ? "ランキング一括取得完了" : scoreMsg;
+    bool overallSuccess = successes[0] || successes[1];
+    std::string finalMsg = overallSuccess ? "ランキング一括取得完了" : msgs[0];
 
     {
       std::lock_guard<std::mutex> lock(this->queueMutex_);
-      this->mainThreadQueue_.push([this, scoreSuccess, distSuccess, scoreRankings, distRankings, overallSuccess, finalMsg, callback]() {
+      this->mainThreadQueue_.push([this, successes, fetchedRankings, overallSuccess, finalMsg, callback]() {
         this->isFetching_ = false;
-        if (scoreSuccess) {
-          this->cachedScoreRankings_ = scoreRankings;
-        }
-        if (distSuccess) {
-          this->cachedDistanceRankings_ = distRankings;
+        for (size_t i = 0; i < successes.size(); ++i) {
+          if (successes[i]) {
+            this->cachedRankings_[i] = fetchedRankings[i];
+          }
         }
         this->lastStatusMessage_ = finalMsg;
         if (callback) {
@@ -499,13 +509,20 @@ void FirebaseRankingManager::ImGui() {
     };
 
     if (ImGui::BeginTabBar("RankingTabs")) {
-      if (ImGui::BeginTabItem("スコアランキング")) {
-        renderTable("ScoreRankingTable", cachedScoreRankings_);
-        ImGui::EndTabItem();
-      }
-      if (ImGui::BeginTabItem("走行距離ランキング")) {
-        renderTable("DistanceRankingTable", cachedDistanceRankings_);
-        ImGui::EndTabItem();
+      struct RankingTabSpec {
+        const char* tabLabel;
+        const char* tableId;
+        size_t fieldIdx;
+      };
+      static constexpr RankingTabSpec kRankingTabs[2] = {
+          { "スコアランキング", "ScoreRankingTable", static_cast<size_t>(RankingSortField::Score) },
+          { "走行距離ランキング", "DistanceRankingTable", static_cast<size_t>(RankingSortField::Distance) },
+      };
+      for (const auto& tab : kRankingTabs) {
+        if (ImGui::BeginTabItem(tab.tabLabel)) {
+          renderTable(tab.tableId, cachedRankings_[tab.fieldIdx]);
+          ImGui::EndTabItem();
+        }
       }
       ImGui::EndTabBar();
     }

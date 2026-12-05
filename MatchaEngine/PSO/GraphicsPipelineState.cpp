@@ -3,8 +3,9 @@
 #include <iostream>
 #include <cassert>
 #include <d3d12shader.h>
-#include <vector>
 #include <filesystem>
+#include <unordered_map>
+#include <vector>
 
 
 
@@ -61,9 +62,13 @@ void GraphicsPipelineState::CreateGraphicsShaderPipeline(const ShaderName& shade
 				continue;
 			}
 
-			if (bindDesc.Type == D3D_SIT_CBUFFER) {
+			if (bindDesc.Type == D3D_SIT_CBUFFER || bindDesc.Type == D3D_SIT_STRUCTURED) {
+				static const std::unordered_map<D3D_SHADER_INPUT_TYPE, D3D12_ROOT_PARAMETER_TYPE> kDirectRootParamTypes = {
+					{ D3D_SIT_CBUFFER,    D3D12_ROOT_PARAMETER_TYPE_CBV },
+					{ D3D_SIT_STRUCTURED, D3D12_ROOT_PARAMETER_TYPE_SRV },
+				};
 				D3D12_ROOT_PARAMETER param = {};
-				param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+				param.ParameterType = kDirectRootParamTypes.at(bindDesc.Type);
 				param.ShaderVisibility = visibility;
 				param.Descriptor.ShaderRegister = bindDesc.BindPoint;
 				param.Descriptor.RegisterSpace = bindDesc.Space;
@@ -85,16 +90,6 @@ void GraphicsPipelineState::CreateGraphicsShaderPipeline(const ShaderName& shade
 				param.ShaderVisibility = visibility;
 				param.DescriptorTable.NumDescriptorRanges = 1;
 				param.DescriptorTable.pDescriptorRanges = &ranges.back();
-
-				nameMap[bindDesc.Name] = static_cast<UINT>(rootParams.size());
-				rootParams.push_back(param);
-			}
-			else if (bindDesc.Type == D3D_SIT_STRUCTURED) {
-				D3D12_ROOT_PARAMETER param = {};
-				param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
-				param.ShaderVisibility = visibility;
-				param.Descriptor.ShaderRegister = bindDesc.BindPoint;
-				param.Descriptor.RegisterSpace = bindDesc.Space;
 
 				nameMap[bindDesc.Name] = static_cast<UINT>(rootParams.size());
 				rootParams.push_back(param);
@@ -139,12 +134,7 @@ void GraphicsPipelineState::CreateGraphicsShaderPipeline(const ShaderName& shade
 			psoDesc.NumRenderTargets = 1;
 			psoDesc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
 
-			if (shaderName == "LineShader" || shaderName == "LineShaderNoDepth") {
-				psoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE;
-			}
-			else {
-				psoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-			}
+			psoDesc.PrimitiveTopologyType = config.primitiveTopologyType;
 
 			psoDesc.SampleDesc.Count = 1;
 			psoDesc.SampleMask = D3D12_DEFAULT_SAMPLE_MASK;
@@ -213,8 +203,8 @@ void GraphicsPipelineState::ALLPSOCreate(std::ostream& os, ID3D12Device* device)
 		{ AnimationObj, { L"Resources/Shader/SkinningShader/SkinningObject3d.VS.hlsl", L"Resources/Shader/SkinningShader/SkinningObject3d.PS.hlsl", animInput, true, D3D12_DEPTH_WRITE_MASK_ALL, D3D12_COMPARISON_FUNC_LESS_EQUAL, D3D12_CULL_MODE_BACK, D3D12_FILL_MODE_SOLID } },
 		
 		// LineShaderはライン描画用のシェーダー。描画モードはラインリスト
-		{ LineShader, { L"Resources/Shader/LineShader/Line.VS.hlsl", L"Resources/Shader/LineShader/Line.PS.hlsl", lineInput, true, D3D12_DEPTH_WRITE_MASK_ALL, D3D12_COMPARISON_FUNC_LESS_EQUAL, D3D12_CULL_MODE_NONE, D3D12_FILL_MODE_SOLID } },
-		{ LineShaderNoDepth, { L"Resources/Shader/LineShader/Line.VS.hlsl", L"Resources/Shader/LineShader/Line.PS.hlsl", lineInput, false, D3D12_DEPTH_WRITE_MASK_ZERO, D3D12_COMPARISON_FUNC_ALWAYS, D3D12_CULL_MODE_NONE, D3D12_FILL_MODE_SOLID } },
+		{ LineShader, { L"Resources/Shader/LineShader/Line.VS.hlsl", L"Resources/Shader/LineShader/Line.PS.hlsl", lineInput, true, D3D12_DEPTH_WRITE_MASK_ALL, D3D12_COMPARISON_FUNC_LESS_EQUAL, D3D12_CULL_MODE_NONE, D3D12_FILL_MODE_SOLID, D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE } },
+		{ LineShaderNoDepth, { L"Resources/Shader/LineShader/Line.VS.hlsl", L"Resources/Shader/LineShader/Line.PS.hlsl", lineInput, false, D3D12_DEPTH_WRITE_MASK_ZERO, D3D12_COMPARISON_FUNC_ALWAYS, D3D12_CULL_MODE_NONE, D3D12_FILL_MODE_SOLID, D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE } },
 		
 		// SkyBoxShaderはスカイボックス用のシェーダー。内側から見るためFrontカリング
 		{ SkyBoxShader, { L"Resources/Shader/SkyBoxShader/SkyBox.VS.hlsl", L"Resources/Shader/SkyBoxShader/SkyBox.PS.hlsl", objInput, true, D3D12_DEPTH_WRITE_MASK_ZERO, D3D12_COMPARISON_FUNC_LESS_EQUAL, D3D12_CULL_MODE_FRONT, D3D12_FILL_MODE_SOLID } },

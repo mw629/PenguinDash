@@ -2,6 +2,7 @@
 #include <Engine.h>
 #include <GameObjects/Object/2d/Sprite.h>
 #include <Math/Calculation.h>
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -37,6 +38,7 @@ private:
     float floatPhase = 0.0f;
   };
 
+  static constexpr size_t kCutinTypeCount = 3;
   static constexpr float kDefaultTotalDuration = 2.10f;
   static constexpr float kFlashDuration = 0.20f;
   static constexpr float kSlideInDuration = 0.30f;
@@ -49,15 +51,11 @@ private:
   float timer_ = 0.0f;
   float totalDuration_ = kDefaultTotalDuration;
 
-  // カットイン本体スプライト（タイプ別）
-  std::unique_ptr<Sprite> scoreCutinSprite_;
-  std::unique_ptr<Sprite> distanceCutinSprite_;
-  std::unique_ptr<Sprite> doubleCutinSprite_;
+  // カットイン本体スプライト（タイプ別配列）
+  std::array<std::unique_ptr<Sprite>, kCutinTypeCount> cutinSprites_;
   SpriteData cutinSpriteData_;
 
-  int scoreTextureHandle_ = -1;
-  int distanceTextureHandle_ = -1;
-  int doubleTextureHandle_ = -1;
+  std::array<int, kCutinTypeCount> cutinTextureHandles_ = {-1, -1, -1};
 
   // 上下スラッシュ帯スプライト（白テクスチャを色付け）
   std::unique_ptr<Sprite> topBarSprite_;

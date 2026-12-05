@@ -138,9 +138,13 @@ void EditorUI::DrawGizmo(const Matrix4x4& view, const Matrix4x4& projection) {
     // ギズモ操作時の数値安定性確保のためスケールを1.0に正規化
     Matrix4x4 world = MakeAffineMatrix(t.translate, {1.0f, 1.0f, 1.0f}, t.rotate);
 
-    ImGuizmo::OPERATION op = ImGuizmo::TRANSLATE;
-    if (EditorManager::GetGizmoOp() == 1) op = ImGuizmo::ROTATE;
-    else if (EditorManager::GetGizmoOp() == 2) op = ImGuizmo::SCALE;
+    static constexpr ImGuizmo::OPERATION kGizmoOps[3] = {
+        ImGuizmo::TRANSLATE,
+        ImGuizmo::ROTATE,
+        ImGuizmo::SCALE,
+    };
+    const int gizmoOpIdx = EditorManager::GetGizmoOp();
+    ImGuizmo::OPERATION op = (gizmoOpIdx >= 0 && gizmoOpIdx < 3) ? kGizmoOps[gizmoOpIdx] : ImGuizmo::TRANSLATE;
 
     ImGuizmo::Manipulate(
         &view.m[0][0],
@@ -374,22 +378,31 @@ void EditorUI::Draw(GameObjectManager* gameObjectManager, const Matrix4x4& view,
     }
 
     if (ImGui::BeginPopupContextWindow(nullptr, ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-        if (ImGui::MenuItem("Create Empty")) {
-            auto emptyObj = std::make_shared<GameObject>();
-            emptyObj->SetName("GameObject");
-            CommandManager::GetInstance().ExecuteCommand(std::make_unique<CreateObjectCommand>(gameObjectManager, emptyObj));
-        }
-        if (ImGui::MenuItem("Create Directional Light")) {
-            auto light = std::make_shared<DirectionalLight>();
-            CommandManager::GetInstance().ExecuteCommand(std::make_unique<CreateObjectCommand>(gameObjectManager, light));
-        }
-        if (ImGui::MenuItem("Create Point Light")) {
-            auto light = std::make_shared<PointLight>();
-            CommandManager::GetInstance().ExecuteCommand(std::make_unique<CreateObjectCommand>(gameObjectManager, light));
-        }
-        if (ImGui::MenuItem("Create Spot Light")) {
-            auto light = std::make_shared<SpotLight>();
-            CommandManager::GetInstance().ExecuteCommand(std::make_unique<CreateObjectCommand>(gameObjectManager, light));
+        struct CreateMenuEntry {
+            const char* label;
+            std::shared_ptr<GameObject>(*create)();
+        };
+        static constexpr CreateMenuEntry kCreateEntries[] = {
+            { "Create Empty", []() -> std::shared_ptr<GameObject> {
+                auto obj = std::make_shared<GameObject>();
+                obj->SetName("GameObject");
+                return obj;
+            }},
+            { "Create Directional Light", []() -> std::shared_ptr<GameObject> {
+                return std::make_shared<DirectionalLight>();
+            }},
+            { "Create Point Light", []() -> std::shared_ptr<GameObject> {
+                return std::make_shared<PointLight>();
+            }},
+            { "Create Spot Light", []() -> std::shared_ptr<GameObject> {
+                return std::make_shared<SpotLight>();
+            }},
+        };
+        for (const auto& entry : kCreateEntries) {
+            if (ImGui::MenuItem(entry.label)) {
+                auto obj = entry.create();
+                CommandManager::GetInstance().ExecuteCommand(std::make_unique<CreateObjectCommand>(gameObjectManager, obj));
+            }
         }
         ImGui::EndPopup();
     }

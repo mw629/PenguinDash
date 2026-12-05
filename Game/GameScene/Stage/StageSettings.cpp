@@ -273,28 +273,27 @@ void StageSettings::SetupOneLaneInitialObstacles() {
     }
   }
 
+  struct ObstacleSpawnSpec {
+    Obstacle::Type type;
+    float y;
+  };
+  static constexpr ObstacleSpawnSpec kOneLanePattern[5] = {
+      {Obstacle::Type::Low, kObstacleSpawnYLow},    // 0: ジャンプで飛び越える
+      {Obstacle::Type::High, kObstacleSpawnYHigh},  // 1: ローリングで潜る
+      {Obstacle::Type::Bonus, kItemSpawnY},         // 2: ボーナスアイテム（魚）
+      {Obstacle::Type::Low, kObstacleSpawnYLow},    // 3: ジャンプで飛び越える
+      {Obstacle::Type::High, kObstacleSpawnYHigh},  // 4: ローリングで潜る
+  };
+
   int pattern = 0;
   for (float z = startZ; z <= spawnObstacleZ_; z += spacing) {
     if (oneLaneSpawnedWaves_ >= oneLaneTotalWaves_) {
       break;
     }
 
-    Obstacle::Type type = Obstacle::Type::Low;
-    float y = kObstacleSpawnYLow;
-
-    int roll = pattern % 5;
-    pattern++;
-
-    if (roll == 0 || roll == 3) {
-      type = Obstacle::Type::Low; // ジャンプで飛び越える
-      y = kObstacleSpawnYLow;
-    } else if (roll == 1 || roll == 4) {
-      type = Obstacle::Type::High; // ローリングで潜る
-      y = kObstacleSpawnYHigh;
-    } else {
-      type = Obstacle::Type::Bonus; // ボーナスアイテム（魚）
-      y = kItemSpawnY;
-    }
+    const auto &spec = kOneLanePattern[pattern++ % 5];
+    Obstacle::Type type = spec.type;
+    float y = spec.y;
 
     obstacles_[nextObstacleIndex_]->SetType(type);
     obstacles_[nextObstacleIndex_]->Spawn(x, y, z);
@@ -462,6 +461,27 @@ public:
                              float /*babySealSpinSpeed*/) const {}
 };
 
+struct DriftIceDimensionSpec {
+  int maxChance;
+  float baseW;
+  int randW;
+  float baseD;
+  int randD;
+  float baseH;
+  int randH;
+  float baseFloat;
+  int randFloat;
+};
+
+void ApplyDriftIceDimensions(const DriftIceDimensionSpec &spec, float &outW,
+                             float &outD, float &outH, float &outFloat) {
+  outW = spec.baseW + static_cast<float>(std::rand() % spec.randW) / 10.0f;
+  outD = spec.baseD + static_cast<float>(std::rand() % spec.randD) / 10.0f;
+  outH = spec.baseH + static_cast<float>(std::rand() % spec.randH) / 100.0f;
+  outFloat =
+      spec.baseFloat + static_cast<float>(std::rand() % spec.randFloat) / 100.0f;
+}
+
 class StandardDriftIceBehavior final : public StageSettings::IDriftIceBehavior {
 public:
   const ModelData &GetModelData(const StageSettings &stage) const override {
@@ -473,34 +493,23 @@ public:
   }
   void RollDimensions(float &outW, float &outD, float &outH,
                       float &outFloat) const override {
+    static constexpr DriftIceDimensionSpec kCategorySpecs[3] = {
+        {StageSettings::kIceSmallCategoryChance,
+         StageSettings::kIceSmallWidth, 11, StageSettings::kIceSmallDepth, 13,
+         StageSettings::kIceSmallHeight, 31, StageSettings::kIceSmallFloat, 11},
+        {StageSettings::kIceMediumCategoryChance,
+         StageSettings::kIceMediumWidth, 17, StageSettings::kIceMediumDepth, 21,
+         StageSettings::kIceMediumHeight, 41, StageSettings::kIceMediumFloat, 16},
+        {100,
+         StageSettings::kIceLargeWidth, 31, StageSettings::kIceLargeDepth, 36,
+         StageSettings::kIceLargeHeight, 61, StageSettings::kIceLargeFloat, 21},
+    };
     int sizeCategory = std::rand() % 100;
-    if (sizeCategory < StageSettings::kIceSmallCategoryChance) {
-      outW = StageSettings::kIceSmallWidth +
-             static_cast<float>(std::rand() % 11) / 10.0f;
-      outD = StageSettings::kIceSmallDepth +
-             static_cast<float>(std::rand() % 13) / 10.0f;
-      outH = StageSettings::kIceSmallHeight +
-             static_cast<float>(std::rand() % 31) / 100.0f;
-      outFloat = StageSettings::kIceSmallFloat +
-                 static_cast<float>(std::rand() % 11) / 100.0f;
-    } else if (sizeCategory < StageSettings::kIceMediumCategoryChance) {
-      outW = StageSettings::kIceMediumWidth +
-             static_cast<float>(std::rand() % 17) / 10.0f;
-      outD = StageSettings::kIceMediumDepth +
-             static_cast<float>(std::rand() % 21) / 10.0f;
-      outH = StageSettings::kIceMediumHeight +
-             static_cast<float>(std::rand() % 41) / 100.0f;
-      outFloat = StageSettings::kIceMediumFloat +
-                 static_cast<float>(std::rand() % 16) / 100.0f;
-    } else {
-      outW = StageSettings::kIceLargeWidth +
-             static_cast<float>(std::rand() % 31) / 10.0f;
-      outD = StageSettings::kIceLargeDepth +
-             static_cast<float>(std::rand() % 36) / 10.0f;
-      outH = StageSettings::kIceLargeHeight +
-             static_cast<float>(std::rand() % 61) / 100.0f;
-      outFloat = StageSettings::kIceLargeFloat +
-                 static_cast<float>(std::rand() % 21) / 100.0f;
+    for (const auto &spec : kCategorySpecs) {
+      if (sizeCategory < spec.maxChance) {
+        ApplyDriftIceDimensions(spec, outW, outD, outH, outFloat);
+        return;
+      }
     }
   }
   float RollRotSpeed(float /*babySealSpinSpeed*/) const override {
@@ -521,14 +530,14 @@ public:
   }
   void RollDimensions(float &outW, float &outD, float &outH,
                       float &outFloat) const override {
-    outW = StageSettings::kSealIceBaseWidth +
-           static_cast<float>(std::rand() % 12) / 10.0f;
-    outD = StageSettings::kSealIceBaseDepth +
-           static_cast<float>(std::rand() % 14) / 10.0f;
-    outH = StageSettings::kSealIceBaseHeight +
-           static_cast<float>(std::rand() % 41) / 100.0f;
-    outFloat = StageSettings::kSealIceBaseFloat +
-               static_cast<float>(std::rand() % 15) / 100.0f;
+    static constexpr DriftIceDimensionSpec kSealSpec = {
+        100,
+        StageSettings::kSealIceBaseWidth, 12,
+        StageSettings::kSealIceBaseDepth, 14,
+        StageSettings::kSealIceBaseHeight, 41,
+        StageSettings::kSealIceBaseFloat, 15,
+    };
+    ApplyDriftIceDimensions(kSealSpec, outW, outD, outH, outFloat);
   }
   float RollRotSpeed(float babySealSpinSpeed) const override {
     float dir = (std::rand() % 2 == 0) ? 1.0f : -1.0f;
@@ -1590,23 +1599,23 @@ void StageSettings::SpawnObstacles(float z) {
 
     // 障害物の生成
     if (laneSpawns[i] != 0) {
-      Obstacle::Type type = Obstacle::Type::Low; // 障害物タイプ
-      float y = kObstacleSpawnYLow;              // 障害物のY座標
-
-      if (laneSpawns[i] == 1) {
-        type = Obstacle::Type::Low;
-        y = kObstacleSpawnYLow;
-      } else if (laneSpawns[i] == 2) {
-        type = Obstacle::Type::High;
-        y = kObstacleSpawnYHigh;
-      } else if (laneSpawns[i] == 3) {
-        type = Obstacle::Type::Wall;
-        y = kObstacleSpawnYWall;
-      }
+      struct RegularSpawnSpec {
+        Obstacle::Type type;
+        float y;
+      };
+      static constexpr RegularSpawnSpec kRegularSpawnTable[3] = {
+          {Obstacle::Type::Low, kObstacleSpawnYLow},
+          {Obstacle::Type::High, kObstacleSpawnYHigh},
+          {Obstacle::Type::Wall, kObstacleSpawnYWall},
+      };
+      const int specIdx = (laneSpawns[i] >= 1 && laneSpawns[i] <= 3)
+                              ? (laneSpawns[i] - 1)
+                              : 0;
+      const auto &spec = kRegularSpawnTable[specIdx];
 
       // 障害物のタイプを設定して配置
-      obstacles_[nextObstacleIndex_]->SetType(type);
-      obstacles_[nextObstacleIndex_]->Spawn(x, y, z);
+      obstacles_[nextObstacleIndex_]->SetType(spec.type);
+      obstacles_[nextObstacleIndex_]->Spawn(x, spec.y, z);
 
       if (currentLaneCount == 1 && isOneLaneWaveSessionActive_) {
         obstacles_[nextObstacleIndex_]->SetOneLaneWave(true);
@@ -1955,14 +1964,22 @@ void StageSettings::ImGui() {
     ImGui::SliderFloat("Spawn Distance Z (奥の生成距離)", &spawnObstacleZ_,
                        20.0f, 160.0f, "%.1f m");
     ImGui::Text("プリセット:");
-    ImGui::SameLine();
-    if (ImGui::SmallButton("50m")) { spawnObstacleZ_ = 50.0f; }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("80m")) { spawnObstacleZ_ = 80.0f; }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("105m(標準)")) { spawnObstacleZ_ = kDefaultSpawnObstacleZ; }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("130m")) { spawnObstacleZ_ = 130.0f; }
+    struct SpawnDistPreset {
+      const char *label;
+      float z;
+    };
+    static constexpr SpawnDistPreset kSpawnDistPresets[] = {
+        {"50m", 50.0f},
+        {"80m", 80.0f},
+        {"105m(標準)", kDefaultSpawnObstacleZ},
+        {"130m", 130.0f},
+    };
+    for (const auto &preset : kSpawnDistPresets) {
+      ImGui::SameLine();
+      if (ImGui::SmallButton(preset.label)) {
+        spawnObstacleZ_ = preset.z;
+      }
+    }
 
     float framesToPlayer = currentSpeed > 0.0f ? (spawnObstacleZ_ / currentSpeed) : 0.0f;
     ImGui::Text("スポーン位置: Z = +%.1f m (プレイヤーから前方 %.1f m)", spawnObstacleZ_, spawnObstacleZ_);
@@ -2003,13 +2020,9 @@ void StageSettings::ImGui() {
         float x = static_cast<float>(lane) * currentLaneWidth;
 
         ImGui::TableSetColumnIndex(0);
-        if (lane == 0) {
-          ImGui::Text("中央 (%+d)", lane);
-        } else if (lane < 0) {
-          ImGui::Text("左 (%+d)", lane);
-        } else {
-          ImGui::Text("右 (%+d)", lane);
-        }
+        static constexpr const char *kLaneDirLabels[3] = {"左", "中央", "右"};
+        const int dirIdx = (lane < 0) ? 0 : ((lane > 0) ? 2 : 1);
+        ImGui::Text("%s (%+d)", kLaneDirLabels[dirIdx], lane);
 
         ImGui::TableSetColumnIndex(1);
         ImGui::Text("%+.2f m", x);

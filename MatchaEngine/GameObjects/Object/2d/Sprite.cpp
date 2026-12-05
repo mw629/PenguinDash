@@ -234,39 +234,23 @@ Sprite::ScreenTransformResult Sprite::CalculateScreenTransform() const
 
 	Vector2 screenPos = { 0.0f, 0.0f };
 
-	switch (anchor_) {
-	case SpriteAnchor::TopLeft:
-		screenPos = { 0.0f + transform_.translate.x * scaleX, 0.0f + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::TopCenter:
-		screenPos = { screenW * 0.5f + transform_.translate.x * scaleX, 0.0f + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::TopRight:
-		screenPos = { screenW + transform_.translate.x * scaleX, 0.0f + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::MiddleLeft:
-		screenPos = { 0.0f + transform_.translate.x * scaleX, screenH * 0.5f + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::Center:
-		screenPos = { screenW * 0.5f + transform_.translate.x * scaleX, screenH * 0.5f + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::MiddleRight:
-		screenPos = { screenW + transform_.translate.x * scaleX, screenH * 0.5f + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::BottomLeft:
-		screenPos = { 0.0f + transform_.translate.x * scaleX, screenH + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::BottomCenter:
-		screenPos = { screenW * 0.5f + transform_.translate.x * scaleX, screenH + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::BottomRight:
-		screenPos = { screenW + transform_.translate.x * scaleX, screenH + transform_.translate.y * scaleY };
-		break;
-	case SpriteAnchor::None:
-	default:
+	// アンカー別の画面基準係数テーブル (TopLeft〜BottomRight)
+	static constexpr std::array<Vector2, 9> kAnchorFactors = {{
+		{ 0.0f, 0.0f }, { 0.5f, 0.0f }, { 1.0f, 0.0f }, // TopLeft, TopCenter, TopRight
+		{ 0.0f, 0.5f }, { 0.5f, 0.5f }, { 1.0f, 0.5f }, // MiddleLeft, Center, MiddleRight
+		{ 0.0f, 1.0f }, { 0.5f, 1.0f }, { 1.0f, 1.0f }, // BottomLeft, BottomCenter, BottomRight
+	}};
+
+	const size_t anchorIdx = static_cast<size_t>(anchor_);
+	if (anchorIdx >= 1 && anchorIdx <= kAnchorFactors.size()) {
+		const Vector2& factor = kAnchorFactors[anchorIdx - 1];
+		screenPos = {
+			screenW * factor.x + transform_.translate.x * scaleX,
+			screenH * factor.y + transform_.translate.y * scaleY
+		};
+	} else {
 		// 仮想座標系 (0,0) を基準解像度のレターボックスオフセット (offsetX, offsetY) にマッピング
 		screenPos = { offsetX + transform_.translate.x * scaleX, offsetY + transform_.translate.y * scaleY };
-		break;
 	}
 
 	ScreenTransformResult result;

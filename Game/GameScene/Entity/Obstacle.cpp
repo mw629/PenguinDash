@@ -410,35 +410,25 @@ const IObstacleBehavior *Obstacle::ResolveBehavior(Type type) {
   static const BossAttackLowBehavior kBossAttackLow;
   static const BossAttackHighBehavior kBossAttackHigh;
 
-  switch (type) {
-  case Type::Low:
-    return &kLow;
-  case Type::High:
-    return &kHigh;
-  case Type::Wall:
-    return &kWall;
-  case Type::Bonus:
-    return &kBonus;
-  case Type::GuideFloor:
-    return &kGuideFloor;
-  case Type::CameraItem:
-    return &kCameraItem;
-  case Type::BarrierItem:
-    return &kBarrierItem;
-  case Type::ClearItem:
-    return &kClearItem;
-  case Type::BossItem:
-    return &kBossItem;
-  case Type::BossAttack:
-    return &kBossAttack;
-  case Type::BossAttackReflectable:
-    return &kBossAttackReflectable;
-  case Type::BossAttackLow:
-    return &kBossAttackLow;
-  case Type::BossAttackHigh:
-    return &kBossAttackHigh;
-  }
-  return &kWall;
+  static const IObstacleBehavior *const kBehaviorTable[] = {
+      &kLow,                   // Type::Low
+      &kHigh,                  // Type::High
+      &kWall,                  // Type::Wall
+      &kBonus,                 // Type::Bonus
+      &kGuideFloor,            // Type::GuideFloor
+      &kCameraItem,            // Type::CameraItem
+      &kBarrierItem,           // Type::BarrierItem
+      &kClearItem,             // Type::ClearItem
+      &kBossItem,              // Type::BossItem
+      &kBossAttack,            // Type::BossAttack
+      &kBossAttackReflectable, // Type::BossAttackReflectable
+      &kBossAttackLow,         // Type::BossAttackLow
+      &kBossAttackHigh,        // Type::BossAttackHigh
+  };
+  constexpr size_t kBehaviorCount =
+      sizeof(kBehaviorTable) / sizeof(kBehaviorTable[0]);
+  const size_t idx = static_cast<size_t>(type);
+  return (idx < kBehaviorCount) ? kBehaviorTable[idx] : &kWall;
 }
 
 Obstacle::Obstacle() {

@@ -639,34 +639,22 @@ bool CheckRayAABB(const Ray& ray, const AABB& aabb, float& outDistance) {
 	float tMin = -FLT_MAX;
 	float tMax = FLT_MAX;
 
-	// X軸
-	if (abs(ray.direction.x) > 0.0001f) {
-		float t1 = (aabb.min.x - ray.origin.x) / ray.direction.x;
-		float t2 = (aabb.max.x - ray.origin.x) / ray.direction.x;
-		tMin = max(tMin, min(t1, t2));
-		tMax = min(tMax, max(t1, t2));
-	} else if (ray.origin.x < aabb.min.x || ray.origin.x > aabb.max.x) {
-		return false;
-	}
-
-	// Y軸
-	if (abs(ray.direction.y) > 0.0001f) {
-		float t1 = (aabb.min.y - ray.origin.y) / ray.direction.y;
-		float t2 = (aabb.max.y - ray.origin.y) / ray.direction.y;
-		tMin = max(tMin, min(t1, t2));
-		tMax = min(tMax, max(t1, t2));
-	} else if (ray.origin.y < aabb.min.y || ray.origin.y > aabb.max.y) {
-		return false;
-	}
-
-	// Z軸
-	if (abs(ray.direction.z) > 0.0001f) {
-		float t1 = (aabb.min.z - ray.origin.z) / ray.direction.z;
-		float t2 = (aabb.max.z - ray.origin.z) / ray.direction.z;
-		tMin = max(tMin, min(t1, t2));
-		tMax = min(tMax, max(t1, t2));
-	} else if (ray.origin.z < aabb.min.z || ray.origin.z > aabb.max.z) {
-		return false;
+	static constexpr float Vector3::* kAxes[3] = {
+		&Vector3::x, &Vector3::y, &Vector3::z
+	};
+	for (float Vector3::* axis : kAxes) {
+		const float dir = ray.direction.*axis;
+		const float orig = ray.origin.*axis;
+		const float minB = aabb.min.*axis;
+		const float maxB = aabb.max.*axis;
+		if (abs(dir) > 0.0001f) {
+			float t1 = (minB - orig) / dir;
+			float t2 = (maxB - orig) / dir;
+			tMin = max(tMin, min(t1, t2));
+			tMax = min(tMax, max(t1, t2));
+		} else if (orig < minB || orig > maxB) {
+			return false;
+		}
 	}
 
 	if (tMin > tMax || tMax < 0.0f) {
@@ -1063,20 +1051,26 @@ float EaseInOutBack(float t, float s) {
 }
 
 float EaseOutBounce(float t) {
-	const float n1 = 7.5625f;
-	const float d1 = 2.75f;
-	if (t < 1.0f / d1) {
-		return n1 * t * t;
-	} else if (t < 2.0f / d1) {
-		t -= 1.5f / d1;
-		return n1 * t * t + 0.75f;
-	} else if (t < 2.5f / d1) {
-		t -= 2.25f / d1;
-		return n1 * t * t + 0.9375f;
-	} else {
-		t -= 2.625f / d1;
-		return n1 * t * t + 0.984375f;
+	constexpr float n1 = 7.5625f;
+	constexpr float d1 = 2.75f;
+	struct BounceSegment {
+		float limit;
+		float shift;
+		float add;
+	};
+	static constexpr BounceSegment kSegments[4] = {
+		{ 1.0f / d1, 0.0f,        0.0f },
+		{ 2.0f / d1, 1.5f / d1,   0.75f },
+		{ 2.5f / d1, 2.25f / d1,  0.9375f },
+		{ FLT_MAX,   2.625f / d1, 0.984375f },
+	};
+	for (const auto& seg : kSegments) {
+		if (t < seg.limit) {
+			t -= seg.shift;
+			return n1 * t * t + seg.add;
+		}
 	}
+	return 1.0f;
 }
 
 float SmoothStep(float edge0, float edge1, float x) {
@@ -1312,4 +1306,4 @@ Vector3 ScreenToNearWorldPoint(const Vector2& screenPos, const Matrix4x4& viewMa
 
 	// 近クリップ面 (z=0) 上のワールド座標へ逆変換
 	return TransformMatrix({ ndcX, ndcY, 0.0f }, invVP);
-}
+}

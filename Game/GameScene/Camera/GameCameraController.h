@@ -17,6 +17,15 @@ public:
     BossView = 2,
   };
 
+  enum class ShakePreset {
+    Impact = 0,
+    Defeat,
+    BossDefeat,
+    Land,
+    Reflect,
+    Count
+  };
+
   static constexpr Transform kDefaultCameraTransform{
       {1.0f, 1.0f, 1.0f}, {0.3f, 0.0f, 0.0f}, {0.0f, 8.0f, -15.0f}};
   static constexpr Transform kDefaultLeftSideViewTransform{
@@ -186,6 +195,11 @@ public:
   /// 現在実行中のカメラシェイクを停止
   /// </summary>
   void StopShake();
+
+  /// <summary>
+  /// プリセット指定のカメラシェイクを発動
+  /// </summary>
+  void PlayShake(ShakePreset preset);
 
   /// <summary>
   /// 激突・被弾時の衝撃シェイク演出

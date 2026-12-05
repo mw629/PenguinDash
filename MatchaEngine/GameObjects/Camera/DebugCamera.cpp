@@ -182,20 +182,22 @@ void DebugCamera::Update() {
             phi_    = std::atan2(kDefaultEye.y, std::sqrt(kDefaultEye.x * kDefaultEye.x + kDefaultEye.z * kDefaultEye.z));
             theta_  = std::atan2(kDefaultEye.x, kDefaultEye.z);
         }
-        // Numpad 1 : front view (look from +Z toward origin)
-        if (Input::PushKey(DIK_NUMPAD1)) {
-            theta_ = 0.0f;
-            phi_   = 0.0f;
-        }
-        // Numpad 3 : right view (look from +X toward origin)
-        if (Input::PushKey(DIK_NUMPAD3)) {
-            theta_ = kPiOver2;
-            phi_   = 0.0f;
-        }
-        // Numpad 7 : top view (look from +Y toward origin)
-        if (Input::PushKey(DIK_NUMPAD7)) {
-            theta_ = 0.0f;
-            phi_   = kPiOver2 - kGimbalLockMargin;
+        // Numpad 1/3/7 : プリセット視点スナップ（テーブル駆動）
+        struct ViewSnapPreset {
+            uint32_t key;
+            float theta;
+            float phi;
+        };
+        static constexpr ViewSnapPreset kViewPresets[] = {
+            { DIK_NUMPAD1, 0.0f,     0.0f },                       // front (+Z)
+            { DIK_NUMPAD3, kPiOver2, 0.0f },                       // right (+X)
+            { DIK_NUMPAD7, 0.0f,     kPiOver2 - kGimbalLockMargin } // top (+Y)
+        };
+        for (const auto& preset : kViewPresets) {
+            if (Input::PushKey(preset.key)) {
+                theta_ = preset.theta;
+                phi_   = preset.phi;
+            }
         }
     }
 

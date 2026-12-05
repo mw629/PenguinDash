@@ -272,33 +272,46 @@ void PostEffect::ImGuiWindow() {
                          kPixelateBlockYMax);
     }
 
-    // OutLine の追加案内
-    if (activeShaderName_ == "OutLineShader") {
+    // シェーダー別パラメータガイド（テーブル駆動）
+    struct PostEffectGuide {
+      const char *title;
+      ImVec4 color;
+      std::vector<const char *> lines;
+    };
+    static const std::unordered_map<std::string, PostEffectGuide> kShaderGuides = {
+        {"OutLineShader",
+         {"[OutLine Parameters]",
+          ImVec4(0.3f, 0.9f, 0.5f, 1.0f),
+          {
+              "Value1: Sensitivity / Strength (感度・線の出やすさ)",
+              "Value2: Line Width (線の太さ: 1.0〜3.0)",
+              "Color: Outline Color (輪郭線の色)",
+          }}},
+        {"FogShader",
+         {"[Fog Parameters]",
+          ImVec4(0.4f, 0.8f, 1.0f, 1.0f),
+          {
+              "Value1: Fog Density (フォグ濃度)",
+              "Value2: Start Distance (発生開始距離: m)",
+              "Ratio: Height Falloff (高さによる減衰影響度)",
+              "Color: Fog Color (フォグ色)",
+          }}},
+        {"WindShader",
+         {"[Wind Parameters]",
+          ImVec4(0.5f, 0.9f, 1.0f, 1.0f),
+          {
+              "Ratio: Wind Overall Intensity (総合風強度: 0.0〜1.0)",
+              "Value1: Line Density / Count (風の線の密度倍率: 1.0推奨)",
+              "Value2: Radial Blur & Distortion (ブラー・歪み強度: 1.0推奨)",
+              "Color: Wind Streak Tint (風・スピード線の色)",
+          }}},
+    };
+    if (auto it = kShaderGuides.find(activeShaderName_); it != kShaderGuides.end()) {
       ImGui::Separator();
-      ImGui::TextColored(ImVec4(0.3f, 0.9f, 0.5f, 1.0f), "[OutLine Parameters]");
-      ImGui::BulletText("Value1: Sensitivity / Strength (感度・線の出やすさ)");
-      ImGui::BulletText("Value2: Line Width (線の太さ: 1.0〜3.0)");
-      ImGui::BulletText("Color: Outline Color (輪郭線の色)");
-    }
-
-    // Fog の追加案内
-    if (activeShaderName_ == "FogShader") {
-      ImGui::Separator();
-      ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "[Fog Parameters]");
-      ImGui::BulletText("Value1: Fog Density (フォグ濃度)");
-      ImGui::BulletText("Value2: Start Distance (発生開始距離: m)");
-      ImGui::BulletText("Ratio: Height Falloff (高さによる減衰影響度)");
-      ImGui::BulletText("Color: Fog Color (フォグ色)");
-    }
-
-    // Wind の追加案内
-    if (activeShaderName_ == "WindShader") {
-      ImGui::Separator();
-      ImGui::TextColored(ImVec4(0.5f, 0.9f, 1.0f, 1.0f), "[Wind Parameters]");
-      ImGui::BulletText("Ratio: Wind Overall Intensity (総合風強度: 0.0〜1.0)");
-      ImGui::BulletText("Value1: Line Density / Count (風の線の密度倍率: 1.0推奨)");
-      ImGui::BulletText("Value2: Radial Blur & Distortion (ブラー・歪み強度: 1.0推奨)");
-      ImGui::BulletText("Color: Wind Streak Tint (風・スピード線の色)");
+      ImGui::TextColored(it->second.color, "%s", it->second.title);
+      for (const char *line : it->second.lines) {
+        ImGui::BulletText("%s", line);
+      }
     }
 
     ImGui::TreePop();

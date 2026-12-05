@@ -47,38 +47,27 @@ public:
   }
 };
 
-class JumpActionBossAttackPattern final : public IBossAttackPattern {
+class ActionWaveBossAttackPattern final : public IBossAttackPattern {
 public:
-  BossBattleController::PatternType GetType() const override {
-    return BossBattleController::PatternType::JumpAction;
-  }
-  void BuildAttacks(std::vector<BossBattleController::QueuedAttack> &outQueue,
-                    int laneCount) const override {
-    // 全レーンに低空障害物（ジャンプ回避）＋ 追撃の緑反射弾
-    for (int i = 0; i < laneCount; i++) {
-      outQueue.push_back({0.0f, i, Obstacle::Type::BossAttackLow});
-    }
-    int greenLane = rand() % laneCount;
-    outQueue.push_back(
-        {40.0f, greenLane, Obstacle::Type::BossAttackReflectable});
-  }
-};
+  constexpr ActionWaveBossAttackPattern(BossBattleController::PatternType type,
+                                        Obstacle::Type waveObstacle)
+      : type_(type), waveObstacle_(waveObstacle) {}
 
-class SlideActionBossAttackPattern final : public IBossAttackPattern {
-public:
-  BossBattleController::PatternType GetType() const override {
-    return BossBattleController::PatternType::SlideAction;
-  }
+  BossBattleController::PatternType GetType() const override { return type_; }
   void BuildAttacks(std::vector<BossBattleController::QueuedAttack> &outQueue,
                     int laneCount) const override {
-    // 全レーンに高空アーチ（スライディング回避）＋ 追撃の緑反射弾
+    // 全レーンにアクション回避障害物 ＋ 追撃の緑反射弾
     for (int i = 0; i < laneCount; i++) {
-      outQueue.push_back({0.0f, i, Obstacle::Type::BossAttackHigh});
+      outQueue.push_back({0.0f, i, waveObstacle_});
     }
     int greenLane = rand() % laneCount;
     outQueue.push_back(
         {40.0f, greenLane, Obstacle::Type::BossAttackReflectable});
   }
+
+private:
+  BossBattleController::PatternType type_;
+  Obstacle::Type waveObstacle_;
 };
 
 class SequentialWaveBossAttackPattern final : public IBossAttackPattern {
@@ -123,25 +112,24 @@ public:
 const IBossAttackPattern *
 BossBattleController::ResolvePattern(PatternType pattern) {
   static const StandardBossAttackPattern kStandard;
-  static const JumpActionBossAttackPattern kJumpAction;
-  static const SlideActionBossAttackPattern kSlideAction;
+  static const ActionWaveBossAttackPattern kJumpAction(
+      PatternType::JumpAction, Obstacle::Type::BossAttackLow);
+  static const ActionWaveBossAttackPattern kSlideAction(
+      PatternType::SlideAction, Obstacle::Type::BossAttackHigh);
   static const SequentialWaveBossAttackPattern kSequentialWave;
   static const DoubleWaveBossAttackPattern kDoubleWave;
 
-  switch (pattern) {
-  case PatternType::Standard:
-    return &kStandard;
-  case PatternType::JumpAction:
-    return &kJumpAction;
-  case PatternType::SlideAction:
-    return &kSlideAction;
-  case PatternType::SequentialWave:
-    return &kSequentialWave;
-  case PatternType::DoubleWave:
-    return &kDoubleWave;
-  default:
-    return &kStandard;
-  }
+  static const IBossAttackPattern *const kPatternTable[static_cast<size_t>(
+      PatternType::Count)] = {
+      &kStandard,
+      &kJumpAction,
+      &kSlideAction,
+      &kSequentialWave,
+      &kDoubleWave,
+  };
+  const size_t idx = static_cast<size_t>(pattern);
+  return (idx < static_cast<size_t>(PatternType::Count)) ? kPatternTable[idx]
+                                                         : &kStandard;
 }
 
 void BossBattleController::Reset() {
@@ -157,11 +145,25 @@ void BossBattleController::SpawnAttack(StageSettings *stageSettings, int lane,
   if (!stageSettings)
     return;
 
+  struct BossAttackSpawnSpec {
+    Obstacle::Type type;
+    float baseY;
+    bool addHalfHeight;
+  };
+  static constexpr BossAttackSpawnSpec kSpawnSpecs[] = {
+      {Obstacle::Type::BossAttack, kBaseSpawnY, true},
+      {Obstacle::Type::BossAttackReflectable, kBaseSpawnY, true},
+      {Obstacle::Type::BossAttackLow, 2.5f, false},  // StageSettings::kObstacleSpawnYLow
+      {Obstacle::Type::BossAttackHigh, 4.6f, false}, // StageSettings::kObstacleSpawnYHigh
+  };
   float targetY = kBaseSpawnY;
-  if (type == Obstacle::Type::BossAttackLow) {
-    targetY = 2.5f; // StageSettings::kObstacleSpawnYLow
-  } else if (type == Obstacle::Type::BossAttackHigh) {
-    targetY = 4.6f; // StageSettings::kObstacleSpawnYHigh
+  bool addHalfHeight = false;
+  for (const auto &spec : kSpawnSpecs) {
+    if (spec.type == type) {
+      targetY = spec.baseY;
+      addHalfHeight = spec.addHalfHeight;
+      break;
+    }
   }
 
   for (int j = 0; j < stageSettings->GetMaxObstacles(); j++) {
@@ -173,11 +175,8 @@ void BossBattleController::SpawnAttack(StageSettings *stageSettings, int lane,
       obs->SetReflectArcHeight(bossReflectArcHeight_);
       obs->SetReflectDuration(bossReflectDuration_);
       float x = (lane - 1) * stageSettings->GetLaneWidth();
-      float finalY = targetY;
-      if (type == Obstacle::Type::BossAttack ||
-          type == Obstacle::Type::BossAttackReflectable) {
-        finalY = targetY + obs->GetCollisionHeight() * kHalfFactor;
-      }
+      float finalY =
+          targetY + (addHalfHeight ? obs->GetCollisionHeight() * kHalfFactor : 0.0f);
       obs->Spawn(x, finalY, bossAttackSpawnZ_);
       break;
     }
@@ -196,23 +195,35 @@ void BossBattleController::EnqueuePattern(const IBossAttackPattern &pattern) {
 }
 
 BossBattleController::PatternType
-
 BossBattleController::SelectNextPattern(int bossHP) {
-  std::vector<PatternType> pool;
-  if (bossHP >= 4) {
-    // 序盤: 基本攻撃、時間差ウェーブ、ジャンプアクション
-    pool = {PatternType::Standard, PatternType::SequentialWave,
-            PatternType::JumpAction, PatternType::Standard};
-  } else if (bossHP >= 2) {
-    // 中盤: 全パターンがバランスよく登場
-    pool = {PatternType::Standard, PatternType::JumpAction,
-            PatternType::SlideAction, PatternType::SequentialWave,
-            PatternType::DoubleWave};
-  } else {
-    // 終盤（激化）: アクション強制やウェーブ攻撃の比率が増加
-    pool = {PatternType::JumpAction, PatternType::SlideAction,
-            PatternType::SequentialWave, PatternType::DoubleWave};
+  struct HpPhasePool {
+    int minHp;
+    std::vector<PatternType> pool;
+  };
+  static const HpPhasePool kHpPhasePools[] = {
+      // 序盤: 基本攻撃、時間差ウェーブ、ジャンプアクション
+      {4,
+       {PatternType::Standard, PatternType::SequentialWave,
+        PatternType::JumpAction, PatternType::Standard}},
+      // 中盤: 全パターンがバランスよく登場
+      {2,
+       {PatternType::Standard, PatternType::JumpAction,
+        PatternType::SlideAction, PatternType::SequentialWave,
+        PatternType::DoubleWave}},
+      // 終盤（激化）: アクション強制やウェーブ攻撃の比率が増加
+      {0,
+       {PatternType::JumpAction, PatternType::SlideAction,
+        PatternType::SequentialWave, PatternType::DoubleWave}},
+  };
+
+  const std::vector<PatternType> *selectedPool = &kHpPhasePools[2].pool;
+  for (const auto &phase : kHpPhasePools) {
+    if (bossHP >= phase.minHp) {
+      selectedPool = &phase.pool;
+      break;
+    }
   }
+  const auto &pool = *selectedPool;
 
   // 直前と同じパターンが連続しにくいように選択
   PatternType selected = pool[rand() % pool.size()];
@@ -263,12 +274,23 @@ void BossBattleController::Update(float timeScale, Boss *boss,
     }
 
     // 跳ね返し入力判定 (キーボード 1/2/3 または コントローラー X/Y/B)
-    bool push1 = Input::PushKey(DIK_1) || Input::PushKey(DIK_NUMPAD1) ||
-                 GamePadInput::PushButton(XINPUT_GAMEPAD_X);
-    bool push2 = Input::PushKey(DIK_2) || Input::PushKey(DIK_NUMPAD2) ||
-                 GamePadInput::PushButton(XINPUT_GAMEPAD_Y);
-    bool push3 = Input::PushKey(DIK_3) || Input::PushKey(DIK_NUMPAD3) ||
-                 GamePadInput::PushButton(XINPUT_GAMEPAD_B);
+    struct ReflectInputBinding {
+      int key;
+      int numpadKey;
+      WORD padButton;
+    };
+    static constexpr ReflectInputBinding kReflectBindings[kLaneCount] = {
+        {DIK_1, DIK_NUMPAD1, XINPUT_GAMEPAD_X},
+        {DIK_2, DIK_NUMPAD2, XINPUT_GAMEPAD_Y},
+        {DIK_3, DIK_NUMPAD3, XINPUT_GAMEPAD_B},
+    };
+    bool pushLane[kLaneCount];
+    for (int laneIdx = 0; laneIdx < kLaneCount; ++laneIdx) {
+      const auto &b = kReflectBindings[laneIdx];
+      pushLane[laneIdx] = Input::PushKey(b.key) ||
+                          Input::PushKey(b.numpadKey) ||
+                          GamePadInput::PushButton(b.padButton);
+    }
 
     AABB bossAABB =
         Collision::MakeAABB(boss->GetTransform(), kBossAABBSize, kBossAABBSize,
@@ -304,8 +326,7 @@ void BossBattleController::Update(float timeScale, Boss *boss,
         if (z > bossAttackReflectMinZ_ && z < kAttackReflectMaxZ) {
           currentReflectLane_ = lane;
 
-          if ((lane == 0 && push1) || (lane == 1 && push2) ||
-              (lane == 2 && push3)) {
+          if (lane >= 0 && lane < kLaneCount && pushLane[lane]) {
             obs->SetReflectArcHeight(bossReflectArcHeight_);
             obs->SetReflectDuration(bossReflectDuration_);
             obs->SetReflected(true);
@@ -412,22 +433,25 @@ void BossBattleController::ImGui(Boss *boss,
       ImGui::Text("攻撃間隔タイマー: %.1f / %.1f", bossAttackTimer_,
                   kAttackIntervalFrames);
 
-      if (ImGui::Button("発動: 通常")) {
-        TriggerPattern(PatternType::Standard);
-      }
-      ImGui::SameLine();
-      if (ImGui::Button("発動: ジャンプ")) {
-        TriggerPattern(PatternType::JumpAction);
-      }
-      if (ImGui::Button("発動: スライド")) {
-        TriggerPattern(PatternType::SlideAction);
-      }
-      ImGui::SameLine();
-      if (ImGui::Button("発動: 連続ウェーブ")) {
-        TriggerPattern(PatternType::SequentialWave);
-      }
-      if (ImGui::Button("発動: 二重ウェーブ")) {
-        TriggerPattern(PatternType::DoubleWave);
+      struct PatternTriggerButton {
+        const char *label;
+        PatternType type;
+        bool sameLine;
+      };
+      static constexpr PatternTriggerButton kPatternButtons[] = {
+          {"発動: 通常", PatternType::Standard, false},
+          {"発動: ジャンプ", PatternType::JumpAction, true},
+          {"発動: スライド", PatternType::SlideAction, false},
+          {"発動: 連続ウェーブ", PatternType::SequentialWave, true},
+          {"発動: 二重ウェーブ", PatternType::DoubleWave, false},
+      };
+      for (const auto &btn : kPatternButtons) {
+        if (btn.sameLine) {
+          ImGui::SameLine();
+        }
+        if (ImGui::Button(btn.label)) {
+          TriggerPattern(btn.type);
+        }
       }
 
       ImGui::Separator();

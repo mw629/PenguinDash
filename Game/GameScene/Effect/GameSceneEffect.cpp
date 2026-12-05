@@ -323,20 +323,21 @@ void GameSceneEffect::EmitItemGet(const Vector3 &pos, int itemType) {
   es.translate = pos;
   itemGetEffect_->SetEmitterSphere(es);
 
-  // アイテム種別に応じたカラーグラデーション
-  Vector4 startCol = {1.0f, 0.9f, 0.2f, 1.0f}; // 0: スコア/魚 (ゴールド)
-  Vector4 endCol = {1.0f, 0.6f, 0.0f, 0.0f};
-  if (itemType == 1) { // バリア (シアン/スカイブルー)
-    startCol = {0.3f, 0.9f, 1.0f, 1.0f};
-    endCol = {0.0f, 0.5f, 1.0f, 0.0f};
-  } else if (itemType == 2) { // ボム/クリア (ファイアレッド/オレンジ)
-    startCol = {1.0f, 0.4f, 0.1f, 1.0f};
-    endCol = {1.0f, 0.1f, 0.0f, 0.0f};
-  } else if (itemType == 3) { // ボス/ワンレーン (マゼンタ/パープル)
-    startCol = {0.9f, 0.4f, 1.0f, 1.0f};
-    endCol = {0.5f, 0.1f, 0.9f, 0.0f};
-  }
-  itemGetEffect_->SetColorOverLifetime(true, startCol, endCol);
+  // アイテム種別に応じたカラーグラデーション（テーブル参照）
+  struct ColorGradient {
+    Vector4 start;
+    Vector4 end;
+  };
+  static constexpr ColorGradient kItemGetColors[] = {
+      {{1.0f, 0.9f, 0.2f, 1.0f}, {1.0f, 0.6f, 0.0f, 0.0f}}, // 0: スコア/魚 (ゴールド)
+      {{0.3f, 0.9f, 1.0f, 1.0f}, {0.0f, 0.5f, 1.0f, 0.0f}}, // 1: バリア (シアン/スカイブルー)
+      {{1.0f, 0.4f, 0.1f, 1.0f}, {1.0f, 0.1f, 0.0f, 0.0f}}, // 2: ボム/クリア (ファイアレッド/オレンジ)
+      {{0.9f, 0.4f, 1.0f, 1.0f}, {0.5f, 0.1f, 0.9f, 0.0f}}, // 3: ボス/ワンレーン (マゼンタ/パープル)
+  };
+  constexpr int kColorCount = static_cast<int>(sizeof(kItemGetColors) / sizeof(kItemGetColors[0]));
+  const auto &grad =
+      kItemGetColors[(itemType >= 0 && itemType < kColorCount) ? itemType : 0];
+  itemGetEffect_->SetColorOverLifetime(true, grad.start, grad.end);
   itemGetEffect_->TriggerBurst();
 }
 

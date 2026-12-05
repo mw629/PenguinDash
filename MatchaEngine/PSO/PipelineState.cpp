@@ -4,6 +4,33 @@
 // BlendState
 // ---------------------------------------------------------
 
+namespace {
+struct BlendModeConfig {
+    BOOL blendEnable;
+    D3D12_BLEND srcBlend;
+    D3D12_BLEND destBlend;
+    D3D12_BLEND_OP blendOp;
+    D3D12_BLEND srcBlendAlpha;
+    D3D12_BLEND destBlendAlpha;
+    D3D12_BLEND_OP blendOpAlpha;
+};
+
+constexpr std::array<BlendModeConfig, kBlendNum> kBlendModeConfigs = {{
+    // kBlendModeNone: 不透明
+    { FALSE, D3D12_BLEND_ONE,        D3D12_BLEND_ZERO,          D3D12_BLEND_OP_ADD,          D3D12_BLEND_ONE,        D3D12_BLEND_ZERO,          D3D12_BLEND_OP_ADD },
+    // kBlendModeNormal: 通常アルファブレンド
+    { TRUE,  D3D12_BLEND_SRC_ALPHA,  D3D12_BLEND_INV_SRC_ALPHA, D3D12_BLEND_OP_ADD,          D3D12_BLEND_ONE,        D3D12_BLEND_INV_SRC_ALPHA, D3D12_BLEND_OP_ADD },
+    // kBlendModeAdd: 加算
+    { TRUE,  D3D12_BLEND_SRC_ALPHA,  D3D12_BLEND_ONE,           D3D12_BLEND_OP_ADD,          D3D12_BLEND_ONE,        D3D12_BLEND_ONE,           D3D12_BLEND_OP_ADD },
+    // kBlendModeSubtract: 減算
+    { TRUE,  D3D12_BLEND_SRC_ALPHA,  D3D12_BLEND_ONE,           D3D12_BLEND_OP_REV_SUBTRACT, D3D12_BLEND_ONE,        D3D12_BLEND_ONE,           D3D12_BLEND_OP_ADD },
+    // kBlendModeMultiply: 乗算
+    { TRUE,  D3D12_BLEND_DEST_COLOR, D3D12_BLEND_ZERO,          D3D12_BLEND_OP_ADD,          D3D12_BLEND_DEST_ALPHA, D3D12_BLEND_ZERO,          D3D12_BLEND_OP_ADD },
+    // kBlendModeScreen: スクリーン
+    { TRUE,  D3D12_BLEND_ONE,        D3D12_BLEND_INV_SRC_COLOR, D3D12_BLEND_OP_ADD,          D3D12_BLEND_ONE,        D3D12_BLEND_INV_SRC_ALPHA, D3D12_BLEND_OP_ADD },
+}};
+} // namespace
+
 D3D12_BLEND_DESC BlendState::CreateBlendDesc(BlendMode mode) {
     blendDesc_.AlphaToCoverageEnable = FALSE;
     blendDesc_.IndependentBlendEnable = FALSE;
@@ -12,76 +39,16 @@ D3D12_BLEND_DESC BlendState::CreateBlendDesc(BlendMode mode) {
     rt.LogicOpEnable = FALSE;
     rt.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
 
-    switch (mode)
-    {
-    case BlendMode::kBlendModeNone:
-        rt.BlendEnable = FALSE;
-        rt.SrcBlend = D3D12_BLEND_ONE;
-        rt.DestBlend = D3D12_BLEND_ZERO;
-        rt.BlendOp = D3D12_BLEND_OP_ADD;
-        // アルファも完全に上書きなし（不透明）にする
-        rt.SrcBlendAlpha = D3D12_BLEND_ONE;
-        rt.DestBlendAlpha = D3D12_BLEND_ZERO;
-        rt.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        break;
-
-    case BlendMode::kBlendModeNormal: // ★氷にはこれを使います！
-        rt.BlendEnable = TRUE;
-        rt.SrcBlend = D3D12_BLEND_SRC_ALPHA;
-        rt.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
-        rt.BlendOp = D3D12_BLEND_OP_ADD;
-
-        rt.SrcBlendAlpha = D3D12_BLEND_ONE;
-        rt.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
-        rt.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        break;
-
-    case BlendMode::kBlendModeAdd:
-        rt.BlendEnable = TRUE;
-        rt.SrcBlend = D3D12_BLEND_SRC_ALPHA;
-        rt.DestBlend = D3D12_BLEND_ONE;
-        rt.BlendOp = D3D12_BLEND_OP_ADD;
-
-        rt.SrcBlendAlpha = D3D12_BLEND_ONE;
-        rt.DestBlendAlpha = D3D12_BLEND_ONE;
-        rt.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        break;
-
-    case BlendMode::kBlendModeSubtract:
-        rt.BlendEnable = TRUE;
-        rt.SrcBlend = D3D12_BLEND_SRC_ALPHA;
-        rt.DestBlend = D3D12_BLEND_ONE;
-        rt.BlendOp = D3D12_BLEND_OP_REV_SUBTRACT;
-
-        rt.SrcBlendAlpha = D3D12_BLEND_ONE;
-        rt.DestBlendAlpha = D3D12_BLEND_ONE;
-        rt.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        break;
-
-    case BlendMode::kBlendModeMultiply:
-        rt.BlendEnable = TRUE;
-        rt.SrcBlend = D3D12_BLEND_DEST_COLOR;
-        rt.DestBlend = D3D12_BLEND_ZERO;
-        rt.BlendOp = D3D12_BLEND_OP_ADD;
-
-        rt.SrcBlendAlpha = D3D12_BLEND_DEST_ALPHA;
-        rt.DestBlendAlpha = D3D12_BLEND_ZERO;
-        rt.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        break;
-
-    case BlendMode::kBlendModeScreen:
-        rt.BlendEnable = TRUE;
-        rt.SrcBlend = D3D12_BLEND_ONE;
-        rt.DestBlend = D3D12_BLEND_INV_SRC_COLOR;
-        rt.BlendOp = D3D12_BLEND_OP_ADD;
-
-        rt.SrcBlendAlpha = D3D12_BLEND_ONE;
-        rt.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
-        rt.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        break;
-
-    default:
-        break;
+    const size_t idx = static_cast<size_t>(mode);
+    if (idx < kBlendModeConfigs.size()) {
+        const auto& cfg = kBlendModeConfigs[idx];
+        rt.BlendEnable = cfg.blendEnable;
+        rt.SrcBlend = cfg.srcBlend;
+        rt.DestBlend = cfg.destBlend;
+        rt.BlendOp = cfg.blendOp;
+        rt.SrcBlendAlpha = cfg.srcBlendAlpha;
+        rt.DestBlendAlpha = cfg.destBlendAlpha;
+        rt.BlendOpAlpha = cfg.blendOpAlpha;
     }
 
     return blendDesc_;

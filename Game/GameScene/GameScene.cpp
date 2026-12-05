@@ -11,12 +11,29 @@
 #include <GameObjects/Object/3d/Model.h>
 #include <Math/Calculation.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <imgui.h>
 #include <memory>
 #include <nlohmann/json.hpp>
+
+namespace {
+struct ItemCooldownSettingEntry {
+  Obstacle::Type type;
+  const char *jsonKey;
+  float defaultDuration;
+};
+
+constexpr std::array<ItemCooldownSettingEntry, 5> kItemCooldownEntries = {{
+    {Obstacle::Type::Bonus,       "bonus",   5.0f},
+    {Obstacle::Type::BarrierItem, "barrier", 15.0f},
+    {Obstacle::Type::ClearItem,   "clear",   20.0f},
+    {Obstacle::Type::CameraItem,  "camera",  30.0f},
+    {Obstacle::Type::BossItem,    "boss",    45.0f},
+}};
+} // namespace
 
 void GameScene::ChangeGameState(GameState newState) {
   ChangeGameState(CreateGameSceneState(newState));
@@ -872,26 +889,35 @@ void GameScene::DrawActionGuideLines(class Draw &draw) {
     Vector3 obsPos = obstacle->GetTransform().translate;
     bool isBossAttack = obstacle->IsBossAttackType();
 
-    // 障害物の進行方向に応じた手前側（プレイヤー側）オフセット
-    // 通常障害物: 障害物は-Z方向に進むため、プレイヤー側は -Z 方向
-    // ボス攻撃: 障害物は+Z方向に進むため、プレイヤー側は +Z 方向
-    float forwardDir = isBossAttack ? 1.0f : -1.0f;
-    float timingDist = isJump ? jumpGuideTimingDistance_ : rollGuideTimingDistance_;
-    float guideZ = obsPos.z + forwardDir * timingDist;
+    // 障害物の進行方向に応じた手前側（プレイヤー側）オフセット＆視界カリング設定
+    struct GuideDirectionSpec {
+      float forwardDir;
+      float minOffsetZ;
+      float maxOffsetZ;
+    };
+    static constexpr GuideDirectionSpec kGuideDirSpecs[2] = {
+        {-1.0f, -2.5f, 85.0f},  // 通常障害物
+        {1.0f,  -60.0f, 2.5f},  // ボス攻撃
+    };
+    const auto &dirSpec = kGuideDirSpecs[isBossAttack ? 1 : 0];
 
-    // 視界外・通過済み判定（プレイヤーのZ位置基準）
+    struct GuideActionSpec {
+      float timingDist;
+      Vector4 color;
+    };
+    const GuideActionSpec actionSpecs[2] = {
+        {rollGuideTimingDistance_, rollGuideColor_}, // Roll
+        {jumpGuideTimingDistance_, jumpGuideColor_}, // Jump
+    };
+    const auto &actionSpec = actionSpecs[isJump ? 1 : 0];
+
+    float guideZ = obsPos.z + dirSpec.forwardDir * actionSpec.timingDist;
     float pZ = playerPos.z;
-    if (!isBossAttack) {
-      if (guideZ < pZ - 2.5f || guideZ > pZ + 85.0f) {
-        continue;
-      }
-    } else {
-      if (guideZ > pZ + 2.5f || guideZ < pZ - 60.0f) {
-        continue;
-      }
+    if (guideZ < pZ + dirSpec.minOffsetZ || guideZ > pZ + dirSpec.maxOffsetZ) {
+      continue;
     }
 
-    Vector4 color = isJump ? jumpGuideColor_ : rollGuideColor_;
+    Vector4 color = actionSpec.color;
 
     // 障害物のレーン幅に応じた横幅
     float laneWidth = stageSettings_->GetEffectiveLaneWidthAtZ(guideZ);
@@ -1181,25 +1207,22 @@ void GameScene::ImGui() {
         UpdateSunLight(0.0f);
       }
       ImGui::Text("時間帯プリセット:");
-      ImGui::SameLine();
-      if (ImGui::SmallButton("昼 (白・明るく)")) {
-        sunAngle_ = 0.0f;
-        UpdateSunLight(0.0f);
-      }
-      ImGui::SameLine();
-      if (ImGui::SmallButton("夕 (赤色・薄暗く)")) {
-        sunAngle_ = 1.570796f;
-        UpdateSunLight(0.0f);
-      }
-      ImGui::SameLine();
-      if (ImGui::SmallButton("夜 (くらくして)")) {
-        sunAngle_ = 3.141593f;
-        UpdateSunLight(0.0f);
-      }
-      ImGui::SameLine();
-      if (ImGui::SmallButton("朝 (赤色・薄暗く)")) {
-        sunAngle_ = 4.712389f;
-        UpdateSunLight(0.0f);
+      struct TimeOfDayPreset {
+        const char *label;
+        float angle;
+      };
+      static constexpr TimeOfDayPreset kTimePresets[] = {
+          {"昼 (白・明るく)", 0.0f},
+          {"夕 (赤色・薄暗く)", 1.570796f},
+          {"夜 (くらくして)", 3.141593f},
+          {"朝 (赤色・薄暗く)", 4.712389f},
+      };
+      for (const auto &preset : kTimePresets) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(preset.label)) {
+          sunAngle_ = preset.angle;
+          UpdateSunLight(0.0f);
+        }
       }
       if (ImGui::SliderFloat("夜の明るさ倍率", &nightIntensityScale_, 0.0f,
                              2.0f, "%.2f")) {
@@ -1242,29 +1265,40 @@ void GameScene::ImGui() {
     // ペンギン1位カットイン演出
     if (ImGui::CollapsingHeader("ペンギン1位カットイン演出",
                                 ImGuiTreeNodeFlags_DefaultOpen)) {
-      if (ImGui::Button("スコア1位カットインをテスト再生", ImVec2(220, 32))) {
-        ChangeGameState(std::make_unique<FirstPlaceCutInSceneState>(
-            RankingCutinEffect::CutinType::Score));
-      }
-      ImGui::SameLine();
-      if (ImGui::Button("走行距離1位カットインをテスト再生", ImVec2(220, 32))) {
-        ChangeGameState(std::make_unique<FirstPlaceCutInSceneState>(
-            RankingCutinEffect::CutinType::Distance));
-      }
-      ImGui::SameLine();
-      if (ImGui::Button("ダブル1位カットインをテスト再生", ImVec2(200, 32))) {
-        ChangeGameState(std::make_unique<FirstPlaceCutInSceneState>(
-            RankingCutinEffect::CutinType::Double));
+      struct CutinTestButton {
+        const char *buttonLabel;
+        float width;
+        const char *radioLabel;
+        RankingCutinEffect::CutinType type;
+      };
+      static constexpr CutinTestButton kCutinTests[3] = {
+          {"スコア1位カットインをテスト再生", 220.0f, "スコア1位演出",
+           RankingCutinEffect::CutinType::Score},
+          {"走行距離1位カットインをテスト再生", 220.0f, "走行距離1位演出",
+           RankingCutinEffect::CutinType::Distance},
+          {"ダブル1位カットインをテスト再生", 200.0f, "ダブル1位演出",
+           RankingCutinEffect::CutinType::Double},
+      };
+      for (int i = 0; i < 3; ++i) {
+        if (i > 0) {
+          ImGui::SameLine();
+        }
+        if (ImGui::Button(kCutinTests[i].buttonLabel,
+                          ImVec2(kCutinTests[i].width, 32))) {
+          ChangeGameState(
+              std::make_unique<FirstPlaceCutInSceneState>(kCutinTests[i].type));
+        }
       }
 
       ImGui::Checkbox("ゲームオーバー時に常時カットインを再生 (テスト用)",
                       &forceFirstPlaceCutInTest_);
       if (forceFirstPlaceCutInTest_) {
-        ImGui::RadioButton("スコア1位演出", &testCutinType_, 0);
-        ImGui::SameLine();
-        ImGui::RadioButton("走行距離1位演出", &testCutinType_, 1);
-        ImGui::SameLine();
-        ImGui::RadioButton("ダブル1位演出", &testCutinType_, 2);
+        for (int i = 0; i < 3; ++i) {
+          if (i > 0) {
+            ImGui::SameLine();
+          }
+          ImGui::RadioButton(kCutinTests[i].radioLabel, &testCutinType_, i);
+        }
       }
 
       rankingCutinEffect_->ImGui();
@@ -1273,12 +1307,14 @@ void GameScene::ImGui() {
 
     // カメラ設定
     cameraController_->ImGui(player_.get(), [this](int presetIndex) {
-      if (presetIndex == 0)
-        ChangePlayingState(PlayingState::ThreeLane, true);
-      else if (presetIndex == 1)
-        ChangePlayingState(PlayingState::OneLane, true);
-      else if (presetIndex == 2)
-        ChangePlayingState(PlayingState::Boss, true);
+      static constexpr PlayingState kPresetStates[3] = {
+          PlayingState::ThreeLane,
+          PlayingState::OneLane,
+          PlayingState::Boss,
+      };
+      if (presetIndex >= 0 && presetIndex < 3) {
+        ChangePlayingState(kPresetStates[presetIndex], true);
+      }
     });
 
     // タイトル設定
@@ -1337,49 +1373,50 @@ void GameScene::ImGui() {
 
       ImGui::Separator();
       ImGui::Text("BGMテスト再生:");
-      if (ImGui::Button("タイトルBGM")) {
-        SoundManager::GetInstance()->PlayBGM(SoundManager::BGM::Title);
+      struct BgmTestButton {
+        const char *label;
+        SoundManager::BGM bgm;
+      };
+      static constexpr BgmTestButton kBgmButtons[] = {
+          {"タイトルBGM", SoundManager::BGM::Title},
+          {"プレイBGM (BlackDiamond)", SoundManager::BGM::Play},
+          {"ボスBGM", SoundManager::BGM::Boss},
+      };
+      for (const auto &btn : kBgmButtons) {
+        if (ImGui::Button(btn.label)) {
+          SoundManager::GetInstance()->PlayBGM(btn.bgm);
+        }
+        ImGui::SameLine();
       }
-      ImGui::SameLine();
-      if (ImGui::Button("プレイBGM (BlackDiamond)")) {
-        SoundManager::GetInstance()->PlayBGM(SoundManager::BGM::Play);
-      }
-      ImGui::SameLine();
-      if (ImGui::Button("ボスBGM")) {
-        SoundManager::GetInstance()->PlayBGM(SoundManager::BGM::Boss);
-      }
-      ImGui::SameLine();
       if (ImGui::Button("BGM停止")) {
         SoundManager::GetInstance()->StopBGM();
       }
 
       ImGui::Text("SEテスト再生:");
-      if (ImGui::Button("ジャンプ##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::Jump);
-      ImGui::SameLine();
-      if (ImGui::Button("着地##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::Land);
-      ImGui::SameLine();
-      if (ImGui::Button("スライディング##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::Slide);
-      ImGui::SameLine();
-      if (ImGui::Button("バリア##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::Barrier);
-      ImGui::SameLine();
-      if (ImGui::Button("バリア破壊##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::BarrierBreak);
-
-      if (ImGui::Button("ボーナス獲得##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::BonusHit);
-      ImGui::SameLine();
-      if (ImGui::Button("ボス弾反射##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::BossReflect);
-      ImGui::SameLine();
-      if (ImGui::Button("ボス撃破##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::BossDefeat);
-      ImGui::SameLine();
-      if (ImGui::Button("クラッシュ##SE"))
-        SoundManager::GetInstance()->PlaySE(SoundManager::SE::Crash);
+      struct SeTestButton {
+        const char *label;
+        SoundManager::SE se;
+        bool newRow;
+      };
+      static constexpr SeTestButton kSeButtons[] = {
+          {"ジャンプ##SE", SoundManager::SE::Jump, true},
+          {"着地##SE", SoundManager::SE::Land, false},
+          {"スライディング##SE", SoundManager::SE::Slide, false},
+          {"バリア##SE", SoundManager::SE::Barrier, false},
+          {"バリア破壊##SE", SoundManager::SE::BarrierBreak, false},
+          {"ボーナス獲得##SE", SoundManager::SE::BonusHit, true},
+          {"ボス弾反射##SE", SoundManager::SE::BossReflect, false},
+          {"ボス撃破##SE", SoundManager::SE::BossDefeat, false},
+          {"クラッシュ##SE", SoundManager::SE::Crash, false},
+      };
+      for (const auto &btn : kSeButtons) {
+        if (!btn.newRow) {
+          ImGui::SameLine();
+        }
+        if (ImGui::Button(btn.label)) {
+          SoundManager::GetInstance()->PlaySE(btn.se);
+        }
+      }
     }
 
     // ゲームステート
@@ -1539,16 +1576,22 @@ void GameScene::ImGui() {
 
         ImGui::SliderFloat("動かない時間を調整", &unMovedTime_, 0.0f, 10.0f,
                            "%.2f 秒");
-        if (ImGui::Button("3秒にする (即時達成テスト)")) {
-          unMovedTime_ = 3.0f;
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("5秒にする")) {
-          unMovedTime_ = 5.0f;
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("リセット (0秒)")) {
-          unMovedTime_ = 0.0f;
+        struct UnMovedPreset {
+          const char *label;
+          float seconds;
+        };
+        static constexpr UnMovedPreset kUnMovedPresets[] = {
+            {"3秒にする (即時達成テスト)", 3.0f},
+            {"5秒にする", 5.0f},
+            {"リセット (0秒)", 0.0f},
+        };
+        for (size_t i = 0; i < std::size(kUnMovedPresets); ++i) {
+          if (i > 0) {
+            ImGui::SameLine();
+          }
+          if (ImGui::Button(kUnMovedPresets[i].label)) {
+            unMovedTime_ = kUnMovedPresets[i].seconds;
+          }
         }
         ImGui::TreePop();
       }
@@ -1865,17 +1908,24 @@ void GameScene::ImGui() {
           }
         }
       };
-      if (ImGui::Button("バリア生成"))
-        spawnItemAhead(Obstacle::Type::BarrierItem);
-      ImGui::SameLine();
-      if (ImGui::Button("王冠(ボス)生成"))
-        spawnItemAhead(Obstacle::Type::BossItem);
-      ImGui::SameLine();
-      if (ImGui::Button("ボム生成"))
-        spawnItemAhead(Obstacle::Type::ClearItem);
-      ImGui::SameLine();
-      if (ImGui::Button("1レーン生成"))
-        spawnItemAhead(Obstacle::Type::CameraItem);
+      struct ItemSpawnButton {
+        const char *label;
+        Obstacle::Type type;
+      };
+      static constexpr ItemSpawnButton kItemSpawnButtons[] = {
+          {"バリア生成", Obstacle::Type::BarrierItem},
+          {"王冠(ボス)生成", Obstacle::Type::BossItem},
+          {"ボム生成", Obstacle::Type::ClearItem},
+          {"1レーン生成", Obstacle::Type::CameraItem},
+      };
+      for (size_t i = 0; i < std::size(kItemSpawnButtons); ++i) {
+        if (i > 0) {
+          ImGui::SameLine();
+        }
+        if (ImGui::Button(kItemSpawnButtons[i].label)) {
+          spawnItemAhead(kItemSpawnButtons[i].type);
+        }
+      }
 
       ImGui::Separator();
       ImGui::Text("エフェクトトリガー:");
@@ -2039,16 +2089,10 @@ bool GameScene::SaveSettingsToJson(const std::string &fileName) {
 
     root["stage"]["items"]["spawnChance"] =
         stageSettings_->GetItemSpawnChance();
-    root["stage"]["items"]["cooldowns"]["bonus"] =
-        stageSettings_->GetItemCoolDownDuration(Obstacle::Type::Bonus);
-    root["stage"]["items"]["cooldowns"]["barrier"] =
-        stageSettings_->GetItemCoolDownDuration(Obstacle::Type::BarrierItem);
-    root["stage"]["items"]["cooldowns"]["clear"] =
-        stageSettings_->GetItemCoolDownDuration(Obstacle::Type::ClearItem);
-    root["stage"]["items"]["cooldowns"]["camera"] =
-        stageSettings_->GetItemCoolDownDuration(Obstacle::Type::CameraItem);
-    root["stage"]["items"]["cooldowns"]["boss"] =
-        stageSettings_->GetItemCoolDownDuration(Obstacle::Type::BossItem);
+    for (const auto &entry : kItemCooldownEntries) {
+      root["stage"]["items"]["cooldowns"][entry.jsonKey] =
+          stageSettings_->GetItemCoolDownDuration(entry.type);
+    }
 
     // 6. ボス設定
     root["boss"]["attackSpawnZ"] = bossBattleController_->GetAttackSpawnZ();
@@ -2413,21 +2457,12 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
           stageSettings_->SetItemSpawnChance(it["spawnChance"].get<float>());
         if (it.contains("cooldowns")) {
           const auto &cd = it["cooldowns"];
-          if (cd.contains("bonus"))
-            stageSettings_->SetItemCoolDownDuration(Obstacle::Type::Bonus,
-                                                    cd["bonus"].get<float>());
-          if (cd.contains("barrier"))
-            stageSettings_->SetItemCoolDownDuration(Obstacle::Type::BarrierItem,
-                                                    cd["barrier"].get<float>());
-          if (cd.contains("clear"))
-            stageSettings_->SetItemCoolDownDuration(Obstacle::Type::ClearItem,
-                                                    cd["clear"].get<float>());
-          if (cd.contains("camera"))
-            stageSettings_->SetItemCoolDownDuration(Obstacle::Type::CameraItem,
-                                                    cd["camera"].get<float>());
-          if (cd.contains("boss"))
-            stageSettings_->SetItemCoolDownDuration(Obstacle::Type::BossItem,
-                                                    cd["boss"].get<float>());
+          for (const auto &entry : kItemCooldownEntries) {
+            if (cd.contains(entry.jsonKey)) {
+              stageSettings_->SetItemCoolDownDuration(
+                  entry.type, cd[entry.jsonKey].get<float>());
+            }
+          }
         }
       }
     }
@@ -2719,11 +2754,9 @@ void GameScene::ResetSettingsToDefault() {
   stageSettings_->SetWaterWidthScale(120.0f);
 
   stageSettings_->SetItemSpawnChance(0.15f);
-  stageSettings_->SetItemCoolDownDuration(Obstacle::Type::Bonus, 5.0f);
-  stageSettings_->SetItemCoolDownDuration(Obstacle::Type::BarrierItem, 15.0f);
-  stageSettings_->SetItemCoolDownDuration(Obstacle::Type::ClearItem, 20.0f);
-  stageSettings_->SetItemCoolDownDuration(Obstacle::Type::CameraItem, 30.0f);
-  stageSettings_->SetItemCoolDownDuration(Obstacle::Type::BossItem, 45.0f);
+  for (const auto &entry : kItemCooldownEntries) {
+    stageSettings_->SetItemCoolDownDuration(entry.type, entry.defaultDuration);
+  }
 
   // 6. ボス設定
   bossBattleController_->SetAttackSpawnZ(-35.0f);
@@ -3083,33 +3116,26 @@ void GameScene::UpdateSettingsInput() {
 
   constexpr float kVolStep = 0.05f;
 
-  if (settingsMenuIndex_ == 0) { // Master Volume
-    if (moveLeft) {
-      float vol = (std::max)(0.0f, gsm->GetMasterVolume() - kVolStep);
-      gsm->SetMasterVolume(vol);
-      SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
-    } else if (moveRight) {
-      float vol = (std::min)(1.0f, gsm->GetMasterVolume() + kVolStep);
-      gsm->SetMasterVolume(vol);
-      SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
-    }
-  } else if (settingsMenuIndex_ == 1) { // BGM Volume
-    if (moveLeft) {
-      float vol = (std::max)(0.0f, gsm->GetBGMVolume() - kVolStep);
-      gsm->SetBGMVolume(vol);
-    } else if (moveRight) {
-      float vol = (std::min)(1.0f, gsm->GetBGMVolume() + kVolStep);
-      gsm->SetBGMVolume(vol);
-    }
-  } else if (settingsMenuIndex_ == 2) { // SE Volume
-    if (moveLeft) {
-      float vol = (std::max)(0.0f, gsm->GetSEVolume() - kVolStep);
-      gsm->SetSEVolume(vol);
-      SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
-    } else if (moveRight) {
-      float vol = (std::min)(1.0f, gsm->GetSEVolume() + kVolStep);
-      gsm->SetSEVolume(vol);
-      SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
+  struct VolumeMenuOption {
+    float (GameSceneManager::*get)() const;
+    void (GameSceneManager::*set)(float);
+    bool playPreviewSe;
+  };
+  static constexpr VolumeMenuOption kVolumeOptions[3] = {
+      {&GameSceneManager::GetMasterVolume, &GameSceneManager::SetMasterVolume, true},
+      {&GameSceneManager::GetBGMVolume,    &GameSceneManager::SetBGMVolume,    false},
+      {&GameSceneManager::GetSEVolume,     &GameSceneManager::SetSEVolume,     true},
+  };
+
+  if (settingsMenuIndex_ >= 0 && settingsMenuIndex_ < 3) {
+    const float delta = moveLeft ? -kVolStep : (moveRight ? kVolStep : 0.0f);
+    if (delta != 0.0f) {
+      const auto &opt = kVolumeOptions[settingsMenuIndex_];
+      float vol = std::clamp((gsm->*(opt.get))() + delta, 0.0f, 1.0f);
+      (gsm->*(opt.set))(vol);
+      if (opt.playPreviewSe) {
+        SoundManager::GetInstance()->PlaySE(SoundManager::SE::ItemGet);
+      }
     }
   } else if (settingsMenuIndex_ == 3) { // Action Guide Lines (ON / OFF)
     if (moveLeft || moveRight) {

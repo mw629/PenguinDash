@@ -38,14 +38,9 @@ void SwapChain::ChangeScreen(int kClientWidth, int kClientHeight, bool windowMod
 		swapChainResources_[i].Reset();
 	}
 
-	if (windowMode) {
-		HRESULT hr = swapChain_.Get()->ResizeBuffers(2, kClientWidth, kClientHeight, DXGI_FORMAT_R8G8B8A8_UNORM, 0);
-		assert(SUCCEEDED(hr));
-	}
-	else {
-		HRESULT hr = swapChain_.Get()->ResizeBuffers(2, kClientWidth, kClientHeight, DXGI_FORMAT_R8G8B8A8_UNORM,0);
-		assert(SUCCEEDED(hr));
-	}
+	(void)windowMode;
+	HRESULT hr = swapChain_.Get()->ResizeBuffers(2, kClientWidth, kClientHeight, DXGI_FORMAT_R8G8B8A8_UNORM, 0);
+	assert(SUCCEEDED(hr));
 
 	for (UINT i = 0; i < swapChainResources_.size(); i++) {
 		hr_ = swapChain_->GetBuffer(i, IID_PPV_ARGS(&swapChainResources_[i]));

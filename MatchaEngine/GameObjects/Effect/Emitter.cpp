@@ -98,17 +98,14 @@ const Emitter::IEmitterShape *Emitter::ResolveEmitterShape(EmitterType type) {
   static const CircleEmitterShape kCircle;
   static const ConeEmitterShape kCone;
 
-  switch (type) {
-  case EmitterType::Sphere:
-    return &kSphere;
-  case EmitterType::Circle:
-    return &kCircle;
-  case EmitterType::Cone:
-    return &kCone;
-  case EmitterType::Box:
-  default:
-    return &kBox;
-  }
+  static const Emitter::IEmitterShape *const kShapeTable[4] = {
+      &kBox,    // EmitterType::Box
+      &kSphere, // EmitterType::Sphere
+      &kCircle, // EmitterType::Circle
+      &kCone,   // EmitterType::Cone
+  };
+  const size_t idx = static_cast<size_t>(type);
+  return (idx < 4) ? kShapeTable[idx] : &kBox;
 }
 
 Vector3 Emitter::GetPosition() const {

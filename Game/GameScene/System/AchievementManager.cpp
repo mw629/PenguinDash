@@ -482,15 +482,10 @@ void AchievementManager::DrawUI(Draw &draw) {
     Vector2 panelPos = {kToastBaseX + offsetX, panelY};
     Vector2 panelSize = {kToastPanelWidth, kToastPanelHeight};
 
-    // レア度に応じた枠の色（コモン: 白 / レア: 緑 / スーパーレア: 紫 / シークレット: 金）
-    Vector4 borderMainColor = Vector4(0.92f, 0.97f, 1.0f, alpha);
-    if (notif.rarity == AchievementRarity::Rare) {
-      borderMainColor = Vector4(0.20f, 0.95f, 0.35f, alpha);
-    } else if (notif.rarity == AchievementRarity::SuperRare) {
-      borderMainColor = Vector4(0.75f, 0.30f, 1.0f, alpha);
-    } else if (notif.rarity == AchievementRarity::Secret) {
-      borderMainColor = Vector4(1.0f, 0.84f, 0.0f, alpha); // ゴールド
-    }
+    // レア度に応じた枠の色と通知プレフィックス（テーブル参照）
+    const auto &rarityMeta = GetAchievementRarityMeta(notif.rarity);
+    Vector4 borderMainColor = rarityMeta.borderColor;
+    borderMainColor.w = alpha;
 
     // 氷クリスタル通知パネル背景＆レア度カラー枠（9スライス）
     constexpr float kOutset = 3.0f;
@@ -507,7 +502,7 @@ void AchievementManager::DrawUI(Draw &draw) {
 
     // テキスト1行目: ★ 実績解除！ [タイトル] (+500 pt) ★（白文字、シークレットは特別な冠表記）
     char titleBuf[128];
-    const char *prefix = (notif.rarity == AchievementRarity::Secret) ? "★ シークレット実績解除！" : "★ 実績解除！";
+    const char *prefix = rarityMeta.unlockPrefix;
     if (notif.scoreReward > 0.0f) {
       snprintf(titleBuf, sizeof(titleBuf), "%s [%s]  +%.0f pt",
                prefix, notif.title.c_str(), notif.scoreReward);
@@ -587,15 +582,10 @@ void AchievementManager::ImGui(const AchievementContext &ctx,
       }
       ImGui::SameLine();
 
-      ImVec4 rarityImColor = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
-      if (ach->GetRarity() == AchievementRarity::Rare) {
-        rarityImColor = ImVec4(0.2f, 0.95f, 0.35f, 1.0f);
-      } else if (ach->GetRarity() == AchievementRarity::SuperRare) {
-        rarityImColor = ImVec4(0.8f, 0.4f, 1.0f, 1.0f);
-      } else if (ach->GetRarity() == AchievementRarity::Secret) {
-        rarityImColor = ImVec4(1.0f, 0.85f, 0.2f, 1.0f);
-      }
-      ImGui::TextColored(rarityImColor, "[%s]", ach->GetRarityName());
+      const auto &rarityMeta = GetAchievementRarityMeta(ach->GetRarity());
+      ImVec4 rarityImColor(rarityMeta.imguiColor.x, rarityMeta.imguiColor.y,
+                           rarityMeta.imguiColor.z, rarityMeta.imguiColor.w);
+      ImGui::TextColored(rarityImColor, "[%s]", rarityMeta.name);
       ImGui::SameLine();
       ImGui::Text("%s (+%.0f pt) - %s", ach->GetTitle().c_str(),
                   ach->GetScoreReward(), ach->GetDescription().c_str());

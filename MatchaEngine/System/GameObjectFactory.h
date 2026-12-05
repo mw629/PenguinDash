@@ -1,6 +1,7 @@
 #pragma once
-#include <string>
 #include <memory>
+#include <string>
+#include <unordered_map>
 #include "../GameObjects/Object/GameObject.h"
 #include "../GameObjects/Object/RenderObject.h"
 #include "../GameObjects/Light/DirectionalLight.h"
@@ -10,16 +11,16 @@
 class GameObjectFactory {
 public:
     static std::shared_ptr<GameObject> Create(const std::string& type) {
-        if (type == "RenderObject") {
-            return std::make_shared<RenderObject>();
-        } else if (type == "DirectionalLight") {
-            return std::make_shared<DirectionalLight>();
-        } else if (type == "PointLight") {
-            return std::make_shared<PointLight>();
-        } else if (type == "SpotLight") {
-            return std::make_shared<SpotLight>();
-        } else {
-            return std::make_shared<GameObject>();
+        using Creator = std::shared_ptr<GameObject>(*)();
+        static const std::unordered_map<std::string, Creator> kCreators = {
+            { "RenderObject",     []() -> std::shared_ptr<GameObject> { return std::make_shared<RenderObject>(); } },
+            { "DirectionalLight", []() -> std::shared_ptr<GameObject> { return std::make_shared<DirectionalLight>(); } },
+            { "PointLight",       []() -> std::shared_ptr<GameObject> { return std::make_shared<PointLight>(); } },
+            { "SpotLight",        []() -> std::shared_ptr<GameObject> { return std::make_shared<SpotLight>(); } },
+        };
+        if (auto it = kCreators.find(type); it != kCreators.end()) {
+            return it->second();
         }
+        return std::make_shared<GameObject>();
     }
 };

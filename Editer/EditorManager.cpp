@@ -135,11 +135,18 @@ void DrawDirectoryContents(const std::filesystem::path& dirPath) {
 					ImU32 docColor = IM_COL32(230, 230, 230, 255);
 					if (ImGui::IsItemHovered()) docColor = IM_COL32(250, 250, 250, 255);
 					
-					ImU32 labelBgColor = IM_COL32(100, 100, 100, 255);
-					if (ext == ".json") labelBgColor = IM_COL32(180, 180, 50, 255);
-					else if (ext == ".dds") labelBgColor = IM_COL32(150, 50, 50, 255);
-					else if (ext == ".obj" || ext == ".gltf") labelBgColor = IM_COL32(50, 150, 200, 255);
-					else if (ext == ".hlsl" || ext == ".hlsli") labelBgColor = IM_COL32(50, 200, 150, 255);
+					static const std::unordered_map<std::string, ImU32> kExtColorMap = {
+						{ ".json",  IM_COL32(180, 180, 50, 255) },
+						{ ".dds",   IM_COL32(150, 50, 50, 255) },
+						{ ".obj",   IM_COL32(50, 150, 200, 255) },
+						{ ".gltf",  IM_COL32(50, 150, 200, 255) },
+						{ ".hlsl",  IM_COL32(50, 200, 150, 255) },
+						{ ".hlsli", IM_COL32(50, 200, 150, 255) },
+					};
+					auto extColorIt = kExtColorMap.find(ext);
+					ImU32 labelBgColor = (extColorIt != kExtColorMap.end())
+						? extColorIt->second
+						: IM_COL32(100, 100, 100, 255);
 					
 					float foldSize = itemW * 0.25f;
 					
@@ -304,6 +311,21 @@ void EditorManager::Update(Engine* engine)
 		return "Resources/Json/Scene/" + fname;
 	};
 
+	struct EditorWindowStateDesc {
+		const char* iniKey;
+		const char* menuLabel;
+		bool EditorManager::* member;
+		bool defaultShow;
+	};
+	static constexpr EditorWindowStateDesc kWindowStates[] = {
+		{ "showFinalWindow",     "Debug Info",      &EditorManager::showFinalWindow_,     true },
+		{ "showResourcesWindow", "Resources",       &EditorManager::showResourcesWindow_, true },
+		{ "showLogsWindow",      "Logs",            &EditorManager::showLogsWindow_,      true },
+		{ "showParticleViewer",  "Particle Editor", &EditorManager::showParticleViewer_,  false },
+		{ "showModelViewer",     "Object Editor",   &EditorManager::showModelViewer_,     false },
+		{ "showGameViewWindow",  "Game",            &EditorManager::showGameViewWindow_,  true },
+	};
+
 	// ===== Unity風メインメニューバー =====
 	if (ImGui::BeginMainMenuBar()) {
 		if (ImGui::BeginMenu(LanguageManager::Tr("File"))) {
@@ -355,12 +377,9 @@ void EditorManager::Update(Engine* engine)
 			ImGui::EndMenu();
 		}
 		if (ImGui::BeginMenu(LanguageManager::Tr("Window"))) {
-			ImGui::MenuItem(LanguageManager::Tr("Debug Info"), nullptr, &showFinalWindow_);
-			ImGui::MenuItem(LanguageManager::Tr("Resources"), nullptr, &showResourcesWindow_);
-			ImGui::MenuItem(LanguageManager::Tr("Logs"), nullptr, &showLogsWindow_);
-			ImGui::MenuItem(LanguageManager::Tr("Particle Editor"), nullptr, &showParticleViewer_);
-			ImGui::MenuItem(LanguageManager::Tr("Object Editor"), nullptr, &showModelViewer_);
-			ImGui::MenuItem(LanguageManager::Tr("Game"), nullptr, &showGameViewWindow_);
+			for (const auto& ws : kWindowStates) {
+				ImGui::MenuItem(LanguageManager::Tr(ws.menuLabel), nullptr, &(this->*ws.member));
+			}
 			ImGui::Separator();
 			if (ImGui::BeginMenu(LanguageManager::Tr("Layout"))) {
 				if (ImGui::MenuItem(LanguageManager::Tr("Save Layout"))) {
@@ -380,11 +399,18 @@ void EditorManager::Update(Engine* engine)
 		}
 		if (ImGui::BeginMenu(LanguageManager::Tr("Settings"))) {
 			if (ImGui::BeginMenu(LanguageManager::Tr("Language"))) {
-				if (ImGui::MenuItem("English", nullptr, LanguageManager::GetLanguage() == EditorLanguage::English)) {
-					LanguageManager::SetLanguage(EditorLanguage::English);
-				}
-				if (ImGui::MenuItem("日本語", nullptr, LanguageManager::GetLanguage() == EditorLanguage::Japanese)) {
-					LanguageManager::SetLanguage(EditorLanguage::Japanese);
+				struct LanguageOption {
+					const char* label;
+					EditorLanguage lang;
+				};
+				static constexpr LanguageOption kLanguages[] = {
+					{ "English", EditorLanguage::English },
+					{ "日本語",   EditorLanguage::Japanese },
+				};
+				for (const auto& opt : kLanguages) {
+					if (ImGui::MenuItem(opt.label, nullptr, LanguageManager::GetLanguage() == opt.lang)) {
+						LanguageManager::SetLanguage(opt.lang);
+					}
 				}
 				ImGui::EndMenu();
 			}
@@ -396,25 +422,26 @@ void EditorManager::Update(Engine* engine)
 		float buttonAreaWidth = 240.0f;
 		ImGui::SetCursorPosX((menuBarWidth - buttonAreaWidth) * 0.5f);
 
-		if (isPlaying_) {
-			// Stopボタン（赤）
-			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.8f, 0.15f, 0.15f, 1.0f));
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.9f, 0.25f, 0.25f, 1.0f));
-			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.7f, 0.1f, 0.1f, 1.0f));
-			if (ImGui::Button(LanguageManager::Tr("  Stop  "))) {
-				isPlaying_ = false;
-			}
-			ImGui::PopStyleColor(3);
-		} else {
-			// Playボタン（緑）
-			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.15f, 0.65f, 0.15f, 1.0f));
-			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.2f, 0.75f, 0.2f, 1.0f));
-			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.1f, 0.55f, 0.1f, 1.0f));
-			if (ImGui::Button(LanguageManager::Tr("  Play  "))) {
-				isPlaying_ = true;
-			}
-			ImGui::PopStyleColor(3);
+		struct PlayButtonTheme {
+			const char* label;
+			ImVec4 normal;
+			ImVec4 hovered;
+			ImVec4 active;
+		};
+		static constexpr PlayButtonTheme kPlayButtonThemes[2] = {
+			// 0: Play（緑）
+			{ "  Play  ", ImVec4(0.15f, 0.65f, 0.15f, 1.0f), ImVec4(0.2f, 0.75f, 0.2f, 1.0f), ImVec4(0.1f, 0.55f, 0.1f, 1.0f) },
+			// 1: Stop（赤）
+			{ "  Stop  ", ImVec4(0.8f, 0.15f, 0.15f, 1.0f), ImVec4(0.9f, 0.25f, 0.25f, 1.0f), ImVec4(0.7f, 0.1f, 0.1f, 1.0f) },
+		};
+		const auto& playBtn = kPlayButtonThemes[isPlaying_ ? 1 : 0];
+		ImGui::PushStyleColor(ImGuiCol_Button, playBtn.normal);
+		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, playBtn.hovered);
+		ImGui::PushStyleColor(ImGuiCol_ButtonActive, playBtn.active);
+		if (ImGui::Button(LanguageManager::Tr(playBtn.label))) {
+			isPlaying_ = !isPlaying_;
 		}
+		ImGui::PopStyleColor(3);
 
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(80.0f);
@@ -462,12 +489,12 @@ void EditorManager::Update(Engine* engine)
 							std::string key = line.substr(0, eq);
 							try {
 								int val = std::stoi(line.substr(eq + 1));
-								if (key == "showFinalWindow") showFinalWindow_ = (val != 0);
-								else if (key == "showResourcesWindow") showResourcesWindow_ = (val != 0);
-								else if (key == "showLogsWindow") showLogsWindow_ = (val != 0);
-								else if (key == "showParticleViewer") showParticleViewer_ = (val != 0);
-								else if (key == "showModelViewer") showModelViewer_ = (val != 0);
-								else if (key == "showGameViewWindow") showGameViewWindow_ = (val != 0);
+								for (const auto& ws : kWindowStates) {
+									if (key == ws.iniKey) {
+										this->*ws.member = (val != 0);
+										break;
+									}
+								}
 							} catch (...) {}
 						}
 					}
@@ -494,12 +521,9 @@ void EditorManager::Update(Engine* engine)
 			std::ofstream out(s_layoutFilePath, std::ios::app);
 			if (out.is_open()) {
 				out << "\n[EditorState]\n";
-				out << "showFinalWindow=" << (showFinalWindow_ ? 1 : 0) << "\n";
-				out << "showResourcesWindow=" << (showResourcesWindow_ ? 1 : 0) << "\n";
-				out << "showLogsWindow=" << (showLogsWindow_ ? 1 : 0) << "\n";
-				out << "showParticleViewer=" << (showParticleViewer_ ? 1 : 0) << "\n";
-				out << "showModelViewer=" << (showModelViewer_ ? 1 : 0) << "\n";
-				out << "showGameViewWindow=" << (showGameViewWindow_ ? 1 : 0) << "\n";
+				for (const auto& ws : kWindowStates) {
+					out << ws.iniKey << "=" << ((this->*ws.member) ? 1 : 0) << "\n";
+				}
 			}
 
 			s_layoutNoticeMsg = LanguageManager::Tr("Layout saved.");
@@ -539,12 +563,9 @@ void EditorManager::Update(Engine* engine)
 		ImGui::DockBuilderDockWindow("GameScene", dock_main_id);
 		ImGui::DockBuilderFinish(dockspace_id);
 
-		showFinalWindow_ = true;
-		showResourcesWindow_ = true;
-		showLogsWindow_ = true;
-		showParticleViewer_ = false;
-		showModelViewer_ = false;
-		showGameViewWindow_ = true;
+		for (const auto& ws : kWindowStates) {
+			this->*ws.member = ws.defaultShow;
+		}
 
 		s_layoutNoticeMsg = LanguageManager::Tr("Layout reset to default.");
 		s_layoutNoticeTimer = 3.0f;
@@ -913,19 +934,15 @@ void EditorManager::Update(Engine* engine)
 	ImVec4 activeCol = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
 	ImVec4 defaultCol = ImGui::GetStyleColorVec4(ImGuiCol_Button);
 	
-	ImGui::PushStyleColor(ImGuiCol_Button, s_gizmoOp_ == 0 ? activeCol : defaultCol);
-	if (ImGui::Button("T")) s_gizmoOp_ = 0;
-	ImGui::PopStyleColor();
-	ImGui::SameLine();
-	
-	ImGui::PushStyleColor(ImGuiCol_Button, s_gizmoOp_ == 1 ? activeCol : defaultCol);
-	if (ImGui::Button("R")) s_gizmoOp_ = 1;
-	ImGui::PopStyleColor();
-	ImGui::SameLine();
-	
-	ImGui::PushStyleColor(ImGuiCol_Button, s_gizmoOp_ == 2 ? activeCol : defaultCol);
-	if (ImGui::Button("S")) s_gizmoOp_ = 2;
-	ImGui::PopStyleColor();
+	static constexpr const char* kGizmoShortLabels[3] = { "T", "R", "S" };
+	for (int opIdx = 0; opIdx < 3; ++opIdx) {
+		if (opIdx > 0) {
+			ImGui::SameLine();
+		}
+		ImGui::PushStyleColor(ImGuiCol_Button, s_gizmoOp_ == opIdx ? activeCol : defaultCol);
+		if (ImGui::Button(kGizmoShortLabels[opIdx])) s_gizmoOp_ = opIdx;
+		ImGui::PopStyleColor();
+	}
 	
 	ImGui::PopStyleVar();
 	ImGui::SameLine();
@@ -1079,23 +1096,30 @@ void EditorManager::Update(Engine* engine)
 			ImGui::Separator();
 			ImGui::BeginChild("ScrollingRegion", ImVec2(0, 0), false, ImGuiWindowFlags_HorizontalScrollbar);
 			const auto& logs = GetLogs();
+			struct LogHighlightRule {
+				const char* tag;
+				ImVec4 color;
+			};
+			static constexpr LogHighlightRule kLogHighlightRules[] = {
+				{ "[ERROR]", ImVec4(1.0f, 0.35f, 0.35f, 1.0f) },
+				{ "[FATAL]", ImVec4(1.0f, 0.35f, 0.35f, 1.0f) },
+				{ "CRASH",   ImVec4(1.0f, 0.35f, 0.35f, 1.0f) },
+				{ "[WARN]",  ImVec4(1.0f, 0.85f, 0.3f, 1.0f) },
+				{ "[INFO]",  ImVec4(0.4f, 0.8f, 1.0f, 1.0f) },
+			};
 			for (const auto& log : logs) {
-				if (log.find("[ERROR]") != std::string::npos || log.find("[FATAL]") != std::string::npos || log.find("CRASH") != std::string::npos) {
-					ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+				const ImVec4* highlightColor = nullptr;
+				for (const auto& rule : kLogHighlightRules) {
+					if (log.find(rule.tag) != std::string::npos) {
+						highlightColor = &rule.color;
+						break;
+					}
+				}
+				if (highlightColor) {
+					ImGui::PushStyleColor(ImGuiCol_Text, *highlightColor);
 					ImGui::TextUnformatted(log.c_str());
 					ImGui::PopStyleColor();
-				}
-				else if (log.find("[WARN]") != std::string::npos) {
-					ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.85f, 0.3f, 1.0f));
-					ImGui::TextUnformatted(log.c_str());
-					ImGui::PopStyleColor();
-				}
-				else if (log.find("[INFO]") != std::string::npos) {
-					ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.4f, 0.8f, 1.0f, 1.0f));
-					ImGui::TextUnformatted(log.c_str());
-					ImGui::PopStyleColor();
-				}
-				else {
+				} else {
 					ImGui::TextUnformatted(log.c_str());
 				}
 			}
@@ -1586,12 +1610,19 @@ void EditorManager::Update(Engine* engine)
 					ImGui::TextDisabled(LanguageManager::Tr("(Drag and drop an image from the Resources window)"));
 
 					ImGui::Text("%s:", LanguageManager::Tr("Quick Textures"));
-					if (ImGui::SmallButton("circle.png")) {
-						previewParticle_->SetTexturePath("Resources/Texture/circle.png");
-					}
-					ImGui::SameLine();
-					if (ImGui::SmallButton("uvChecker.png")) {
-						previewParticle_->SetTexturePath("Resources/Texture/uvChecker.png");
+					struct QuickTextureOption {
+						const char* label;
+						const char* path;
+					};
+					static constexpr QuickTextureOption kQuickTextures[] = {
+						{ "circle.png",    "Resources/Texture/circle.png" },
+						{ "uvChecker.png", "Resources/Texture/uvChecker.png" },
+					};
+					for (size_t i = 0; i < std::size(kQuickTextures); ++i) {
+						if (i > 0) ImGui::SameLine();
+						if (ImGui::SmallButton(kQuickTextures[i].label)) {
+							previewParticle_->SetTexturePath(kQuickTextures[i].path);
+						}
 					}
 
 					ImGui::Separator();
@@ -1758,11 +1789,21 @@ void EditorManager::Update(Engine* engine)
 
 					ImGui::Separator();
 					ImGui::Text("%s:", LanguageManager::Tr("Gizmo Operation"));
-					if (ImGui::RadioButton(LanguageManager::Tr("Translate"), currentOp == ImGuizmo::TRANSLATE)) currentOp = ImGuizmo::TRANSLATE;
-					ImGui::SameLine();
-					if (ImGui::RadioButton(LanguageManager::Tr("Rotate"), currentOp == ImGuizmo::ROTATE)) currentOp = ImGuizmo::ROTATE;
-					ImGui::SameLine();
-					if (ImGui::RadioButton(LanguageManager::Tr("Scale"), currentOp == ImGuizmo::SCALE)) currentOp = ImGuizmo::SCALE;
+					struct GizmoOpOption {
+						const char* label;
+						ImGuizmo::OPERATION op;
+					};
+					static constexpr GizmoOpOption kGizmoOps[3] = {
+						{ "Translate", ImGuizmo::TRANSLATE },
+						{ "Rotate",    ImGuizmo::ROTATE },
+						{ "Scale",     ImGuizmo::SCALE },
+					};
+					for (size_t i = 0; i < 3; ++i) {
+						if (i > 0) ImGui::SameLine();
+						if (ImGui::RadioButton(LanguageManager::Tr(kGizmoOps[i].label), currentOp == kGizmoOps[i].op)) {
+							currentOp = kGizmoOps[i].op;
+						}
+					}
 
 					ImGui::Separator();
 					ImGui::Text("%s:", LanguageManager::Tr("Camera Controls"));
@@ -1995,11 +2036,21 @@ void EditorManager::Update(Engine* engine)
 
 			ImGui::Separator();
 			ImGui::Text(LanguageManager::Tr("Gizmo Operation:"));
-			if (ImGui::RadioButton(LanguageManager::Tr("Translate##m"), currentOpModel == ImGuizmo::TRANSLATE)) currentOpModel = ImGuizmo::TRANSLATE;
-			ImGui::SameLine();
-			if (ImGui::RadioButton(LanguageManager::Tr("Rotate##m"), currentOpModel == ImGuizmo::ROTATE)) currentOpModel = ImGuizmo::ROTATE;
-			ImGui::SameLine();
-			if (ImGui::RadioButton(LanguageManager::Tr("Scale##m"), currentOpModel == ImGuizmo::SCALE)) currentOpModel = ImGuizmo::SCALE;
+			struct ModelGizmoOpOption {
+				const char* label;
+				ImGuizmo::OPERATION op;
+			};
+			static constexpr ModelGizmoOpOption kModelGizmoOps[3] = {
+				{ "Translate##m", ImGuizmo::TRANSLATE },
+				{ "Rotate##m",    ImGuizmo::ROTATE },
+				{ "Scale##m",     ImGuizmo::SCALE },
+			};
+			for (size_t i = 0; i < 3; ++i) {
+				if (i > 0) ImGui::SameLine();
+				if (ImGui::RadioButton(LanguageManager::Tr(kModelGizmoOps[i].label), currentOpModel == kModelGizmoOps[i].op)) {
+					currentOpModel = kModelGizmoOps[i].op;
+				}
+			}
 
 			Transform& camT2 = const_cast<Transform&>(modelCamera_->GetTransform());
 			if (ImGui::DragFloat3(LanguageManager::Tr("Camera Pos##m"), &camT2.translate.x, 0.1f)) {
