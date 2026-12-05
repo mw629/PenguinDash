@@ -206,6 +206,9 @@ void GameScene::Initialize() {
     }
   });
 
+  // --- 障害物・アイテムの外部JSONパラメータ読み込み ---
+  Obstacle::LoadParamsFromJson(Obstacle::kDefaultParamsFilePath);
+
   // --- ステージモデルの読み込みとステージ設定の初期化 ---
   ModelData roadModelData =
       AssetManager::LoadModel("Resources/Model/Ground", "Ground.obj");
@@ -224,6 +227,10 @@ void GameScene::Initialize() {
   stageSettings_->Initialize(roadModelData, fallenTreeModel, iceArchwayModel,
                              iceWallModel, bonusEnemyModel, iceBomModel,
                              reflectingAttackModel, gameObjectManager_.get());
+
+  // --- ボス設定・攻撃パターンスクリプト（外部JSON）の読み込み ---
+  bossBattleController_->LoadConfigFromJson(
+      BossBattleController::kDefaultBossConfigPath, boss_.get());
 
   // --- 初期ゲーム状態のセットアップ ---
   if (GetGameState() == GameState::Title) {
@@ -334,11 +341,11 @@ void GameScene::StartPlaying() {
   player_->SetInvertedControls(false);
 
   // --- ステージスクロール速度・障害物・アイテム出現率の設定 ---
-  stageSettings_->ClearObstacles(kStartObstacleClearDistance);
+  stageSettings_->ClearObstacles(startObstacleClearDistance_);
   stageSettings_->SetSpawningPaused(false);
-  stageSettings_->SetItemSpawnChance(kStartItemSpawnChance);
-  stageSettings_->SetBaseScrollSpeed(kPlayBaseScrollSpeed);
-  stageSettings_->SetScrollAcceleration(kPlayScrollAcceleration);
+  stageSettings_->SetItemSpawnChance(startItemSpawnChance_);
+  stageSettings_->SetBaseScrollSpeed(playBaseScrollSpeed_);
+  stageSettings_->SetScrollAcceleration(playScrollAcceleration_);
 
   // --- スコア・ボス・エフェクトのリセットとプレイBGM再生 ---
   scoreManager_->Reset();
@@ -356,7 +363,7 @@ void GameScene::ReturnToTitle() {
   ResetGame();
   player_->SetAutoPilot(true);
   stageSettings_->SetItemSpawnChance(0.0f);
-  stageSettings_->SetBaseScrollSpeed(kTitleBaseScrollSpeed);
+  stageSettings_->SetBaseScrollSpeed(titleBaseScrollSpeed_);
   stageSettings_->SetScrollAcceleration(0.0f);
   stageSettings_->SetSpawningPaused(false);
   ChangeGameState(GameState::Title);
@@ -389,7 +396,7 @@ void GameScene::StartResultTransition(ResultTransition target) {
 
   // --- 画面凍結・破砕トランジションの開始と完了時コールバック ---
   FreezeTransition::GetInstance()->Start(
-      kResultFreezeDuration, kResultShatterDuration, [this, target]() {
+      resultFreezeDuration_, resultShatterDuration_, [this, target]() {
         if (target == ResultTransition::Restart) {
           // リスタート時の初期化とカウントダウン演出開始
           ResetGame();
@@ -399,10 +406,11 @@ void GameScene::StartResultTransition(ResultTransition target) {
           player_->SetAutoPilot(false);
           player_->SetInvertedControls(false);
           player_->SetInputEnabled(false);
-          stageSettings_->ClearObstacles(kStartObstacleClearDistance);
+          stageSettings_->ClearObstacles(startObstacleClearDistance_);
           stageSettings_->SetSpawningPaused(true);
-          stageSettings_->SetBaseScrollSpeed(kPlayBaseScrollSpeed);
+          stageSettings_->SetBaseScrollSpeed(playBaseScrollSpeed_);
           stageSettings_->SetScrollAcceleration(0.0f);
+          stageSettings_->SetItemSpawnChance(startItemSpawnChance_);
           titleDirector_->StartRestartCountdown();
         } else if (target == ResultTransition::Title) {
           // タイトル画面への復帰
@@ -523,6 +531,9 @@ void GameScene::UpdateWorldEntities(float timeScale, float speedMultiplier) {
       cameraController_->GetGameCamera()
           ? cameraController_->GetGameCamera()->GetTotalTime()
           : cameraController_->GetCamera()->GetTotalTime();
+  if (scoreManager_) {
+    stageSettings_->SetCurrentRunDistance(scoreManager_->GetCurrentDistance());
+  }
   stageSettings_->Update(view, timeScale, activeWaterTime);
 
   // --- エフェクト・パーティクルの更新と接地土煙・雪しぶきの発生判定 ---
@@ -740,8 +751,9 @@ void GameScene::TriggerPlayerHit(bool isTrip, bool isLargeObstacle) {
   crashEffect_->Reset();
   cameraController_->ShakeImpact();
   SoundManager::GetInstance()->PlaySE(SoundManager::SE::Crash);
-  GamePadInput::Rumble(kHitRumbleDuration, kHitRumbleMotorSpeed,
-                       kHitRumbleMotorSpeed);
+  GamePadInput::Rumble(hitRumbleDuration_,
+                       static_cast<WORD>(hitRumbleMotorSpeed_),
+                       static_cast<WORD>(hitRumbleMotorSpeed_));
   if (effectManager_) {
     effectManager_->EmitPlayerHit(player_->GetTransform().translate);
   }
@@ -1092,6 +1104,10 @@ void GameScene::ImGui() {
       ImGui::SameLine();
       if (ImGui::Button("初期設定を復元", ImVec2(120, 0))) {
         ResetSettingsToDefault();
+      }
+      if (ImGui::Button("全外部JSONを一括再読込 (背景/出現/ボス/障害物/実績/音)",
+                        ImVec2(-1, 0))) {
+        ReloadAllExternalData();
       }
 
       if (settingsStatusTimer_ > 0.0f) {
@@ -2011,6 +2027,12 @@ bool GameScene::SaveSettingsToJson(const std::string &fileName) {
     root["camera"]["followWeightY"] = cameraController_->GetFollowWeightY();
     root["camera"]["bankRollMultiplier"] =
         cameraController_->GetBankRollMultiplier();
+    root["camera"]["transitionDuration"] =
+        cameraController_->GetTransitionDuration();
+    root["camera"]["transitionArcHeight"] =
+        cameraController_->GetTransitionArcHeight();
+    const Vector3 &fpOff = cameraController_->GetFirstPersonOffset();
+    root["camera"]["firstPersonOffset"] = {fpOff.x, fpOff.y, fpOff.z};
 
     // 3. タイトル設定
     root["title"]["isTitleOrbitCamera"] = titleDirector_->GetTitleOrbitCamera();
@@ -2019,12 +2041,27 @@ bool GameScene::SaveSettingsToJson(const std::string &fileName) {
     root["title"]["titleCameraHeight"] = titleDirector_->GetTitleCameraHeight();
     root["title"]["titleTargetOffsetY"] =
         titleDirector_->GetTitleTargetOffsetY();
+    root["title"]["titlePrepDuration"] = titleDirector_->GetTitlePrepDuration();
+    root["title"]["restartPrepDuration"] =
+        titleDirector_->GetRestartPrepDuration();
+    root["title"]["countdownStepDuration"] =
+        titleDirector_->GetCountdownStepDuration();
+    root["title"]["goDuration"] = titleDirector_->GetGoDuration();
 
     // 4. プレイヤー設定
     root["player"]["jumpPower"] = player_->GetJumpPower();
     root["player"]["gravity"] = player_->GetGravity();
     root["player"]["laneChangeSpeed"] = player_->GetLaneChangeSpeed();
     root["player"]["rollDuration"] = player_->GetRollDuration();
+    root["player"]["baseHeight"] = player_->GetBaseHeight();
+    root["player"]["rollTransitionDuration"] =
+        player_->GetRollTransitionDuration();
+    root["player"]["walkTransitionDuration"] =
+        player_->GetWalkTransitionDuration();
+    root["player"]["laneChangeRecovery"] = player_->GetLaneChangeRecovery();
+    root["player"]["jumpRecovery"] = player_->GetJumpRecovery();
+    root["player"]["rollRecovery"] = player_->GetRollRecovery();
+    root["player"]["inputBufferFrames"] = player_->GetInputBufferFrames();
     root["player"]["lighting"] = player_->GetLighting();
 
     // 5. ステージ設定
@@ -2121,6 +2158,55 @@ bool GameScene::SaveSettingsToJson(const std::string &fileName) {
     root["lights"]["sunOrbit"]["radius"] = sunOrbitRadius_;
     root["lights"]["sunOrbit"]["maxElevation"] = sunMaxElevation_;
     root["lights"]["sunOrbit"]["minElevation"] = sunMinElevation_;
+    root["lights"]["sunOrbit"]["offsetZ"] = sunOrbitOffsetZ_;
+
+    // 時間帯別ライティングキーフレーム
+    root["lights"]["timeOfDay"]["day"]["mainColor"] = {
+        dayMainColor_.x, dayMainColor_.y, dayMainColor_.z, dayMainColor_.w};
+    root["lights"]["timeOfDay"]["day"]["subColor"] = {
+        daySubColor_.x, daySubColor_.y, daySubColor_.z, daySubColor_.w};
+    root["lights"]["timeOfDay"]["day"]["skyColor"] = {
+        daySkyColor_.x, daySkyColor_.y, daySkyColor_.z, daySkyColor_.w};
+    root["lights"]["timeOfDay"]["day"]["mainIntensity"] = dayMainIntensity_;
+    root["lights"]["timeOfDay"]["day"]["subIntensity"] = daySubIntensity_;
+
+    root["lights"]["timeOfDay"]["sunset"]["mainColor"] = {
+        sunsetMainColor_.x, sunsetMainColor_.y, sunsetMainColor_.z,
+        sunsetMainColor_.w};
+    root["lights"]["timeOfDay"]["sunset"]["subColor"] = {
+        sunsetSubColor_.x, sunsetSubColor_.y, sunsetSubColor_.z,
+        sunsetSubColor_.w};
+    root["lights"]["timeOfDay"]["sunset"]["skyColor"] = {
+        sunsetSkyColor_.x, sunsetSkyColor_.y, sunsetSkyColor_.z,
+        sunsetSkyColor_.w};
+    root["lights"]["timeOfDay"]["sunset"]["mainIntensity"] =
+        sunsetMainIntensity_;
+    root["lights"]["timeOfDay"]["sunset"]["subIntensity"] = sunsetSubIntensity_;
+
+    root["lights"]["timeOfDay"]["night"]["mainColor"] = {
+        nightMainColor_.x, nightMainColor_.y, nightMainColor_.z,
+        nightMainColor_.w};
+    root["lights"]["timeOfDay"]["night"]["subColor"] = {
+        nightSubColor_.x, nightSubColor_.y, nightSubColor_.z, nightSubColor_.w};
+    root["lights"]["timeOfDay"]["night"]["mainIntensity"] = nightMainIntensity_;
+    root["lights"]["timeOfDay"]["night"]["subIntensity"] = nightSubIntensity_;
+    root["lights"]["timeOfDay"]["night"]["skyBrightness"] = nightSkyBrightness_;
+    root["lights"]["timeOfDay"]["night"]["intensityScale"] =
+        nightIntensityScale_;
+
+    root["lights"]["timeOfDay"]["sunrise"]["mainColor"] = {
+        sunriseMainColor_.x, sunriseMainColor_.y, sunriseMainColor_.z,
+        sunriseMainColor_.w};
+    root["lights"]["timeOfDay"]["sunrise"]["subColor"] = {
+        sunriseSubColor_.x, sunriseSubColor_.y, sunriseSubColor_.z,
+        sunriseSubColor_.w};
+    root["lights"]["timeOfDay"]["sunrise"]["skyColor"] = {
+        sunriseSkyColor_.x, sunriseSkyColor_.y, sunriseSkyColor_.z,
+        sunriseSkyColor_.w};
+    root["lights"]["timeOfDay"]["sunrise"]["mainIntensity"] =
+        sunriseMainIntensity_;
+    root["lights"]["timeOfDay"]["sunrise"]["subIntensity"] =
+        sunriseSubIntensity_;
     if (mainDirLight_) {
       const Transform &lt = mainDirLight_->GetTransform();
       const Vector4 &lc = mainDirLight_->GetColor();
@@ -2207,6 +2293,36 @@ bool GameScene::SaveSettingsToJson(const std::string &fileName) {
     root["windEffect"]["animSpeedMax"] = windAnimSpeedMax_;
     root["windEffect"]["density"] = windLineDensity_;
     root["windEffect"]["blurDistortion"] = windBlurDistortion_;
+
+    // 10. ゲームプレイ進行・スコア・タイミングガイド線設定
+    root["gameplay"]["playBaseScrollSpeed"] = playBaseScrollSpeed_;
+    root["gameplay"]["playScrollAcceleration"] = playScrollAcceleration_;
+    root["gameplay"]["titleBaseScrollSpeed"] = titleBaseScrollSpeed_;
+    root["gameplay"]["startItemSpawnChance"] = startItemSpawnChance_;
+    root["gameplay"]["startObstacleClearDistance"] = startObstacleClearDistance_;
+    root["gameplay"]["resultFreezeDuration"] = resultFreezeDuration_;
+    root["gameplay"]["resultShatterDuration"] = resultShatterDuration_;
+    root["gameplay"]["hitRumbleDuration"] = hitRumbleDuration_;
+    root["gameplay"]["hitRumbleMotorSpeed"] = hitRumbleMotorSpeed_;
+    if (scoreManager_) {
+      root["gameplay"]["bonusScoreMultiplier"] =
+          scoreManager_->GetBonusScoreMultiplier();
+    }
+
+    root["actionGuideLines"]["enabled"] = showActionGuideLines_;
+    root["actionGuideLines"]["height"] = guideLineHeight_;
+    root["actionGuideLines"]["jumpTimingDistance"] = jumpGuideTimingDistance_;
+    root["actionGuideLines"]["rollTimingDistance"] = rollGuideTimingDistance_;
+    root["actionGuideLines"]["jumpColor"] = {
+        jumpGuideColor_.x, jumpGuideColor_.y, jumpGuideColor_.z,
+        jumpGuideColor_.w};
+    root["actionGuideLines"]["rollColor"] = {
+        rollGuideColor_.x, rollGuideColor_.y, rollGuideColor_.z,
+        rollGuideColor_.w};
+    root["actionGuideLines"]["showPlayerTargetLine"] = showPlayerTargetLine_;
+    root["actionGuideLines"]["playerTargetLineColor"] = {
+        playerTargetLineColor_.x, playerTargetLineColor_.y,
+        playerTargetLineColor_.z, playerTargetLineColor_.w};
 
     std::ofstream ofs(filePath);
     if (!ofs.is_open()) {
@@ -2310,6 +2426,19 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
       if (c.contains("bankRollMultiplier"))
         cameraController_->SetBankRollMultiplier(
             c["bankRollMultiplier"].get<float>());
+      if (c.contains("transitionDuration"))
+        cameraController_->SetTransitionDuration(
+            c["transitionDuration"].get<float>());
+      if (c.contains("transitionArcHeight"))
+        cameraController_->SetTransitionArcHeight(
+            c["transitionArcHeight"].get<float>());
+      if (c.contains("firstPersonOffset") && c["firstPersonOffset"].is_array() &&
+          c["firstPersonOffset"].size() >= 3) {
+        cameraController_->SetFirstPersonOffset(
+            {c["firstPersonOffset"][0].get<float>(),
+             c["firstPersonOffset"][1].get<float>(),
+             c["firstPersonOffset"][2].get<float>()});
+      }
     }
 
     // 3. タイトル設定
@@ -2329,6 +2458,17 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
       if (t.contains("titleTargetOffsetY"))
         titleDirector_->SetTitleTargetOffsetY(
             t["titleTargetOffsetY"].get<float>());
+      if (t.contains("titlePrepDuration"))
+        titleDirector_->SetTitlePrepDuration(
+            t["titlePrepDuration"].get<float>());
+      if (t.contains("restartPrepDuration"))
+        titleDirector_->SetRestartPrepDuration(
+            t["restartPrepDuration"].get<float>());
+      if (t.contains("countdownStepDuration"))
+        titleDirector_->SetCountdownStepDuration(
+            t["countdownStepDuration"].get<float>());
+      if (t.contains("goDuration"))
+        titleDirector_->SetGoDuration(t["goDuration"].get<float>());
     }
 
     // 4. プレイヤー設定
@@ -2342,6 +2482,22 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
         player_->SetLaneChangeSpeed(p["laneChangeSpeed"].get<float>());
       if (p.contains("rollDuration"))
         player_->SetRollDuration(p["rollDuration"].get<float>());
+      if (p.contains("baseHeight"))
+        player_->SetBaseHeight(p["baseHeight"].get<float>());
+      if (p.contains("rollTransitionDuration"))
+        player_->SetRollTransitionDuration(
+            p["rollTransitionDuration"].get<float>());
+      if (p.contains("walkTransitionDuration"))
+        player_->SetWalkTransitionDuration(
+            p["walkTransitionDuration"].get<float>());
+      if (p.contains("laneChangeRecovery"))
+        player_->SetLaneChangeRecovery(p["laneChangeRecovery"].get<float>());
+      if (p.contains("jumpRecovery"))
+        player_->SetJumpRecovery(p["jumpRecovery"].get<float>());
+      if (p.contains("rollRecovery"))
+        player_->SetRollRecovery(p["rollRecovery"].get<float>());
+      if (p.contains("inputBufferFrames"))
+        player_->SetInputBufferFrames(p["inputBufferFrames"].get<float>());
       if (p.contains("lighting"))
         player_->SetLighting(p["lighting"].get<bool>());
     }
@@ -2588,6 +2744,51 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
           sunMaxElevation_ = so["maxElevation"].get<float>();
         if (so.contains("minElevation"))
           sunMinElevation_ = so["minElevation"].get<float>();
+        if (so.contains("offsetZ"))
+          sunOrbitOffsetZ_ = so["offsetZ"].get<float>();
+      }
+      if (l.contains("timeOfDay") && l["timeOfDay"].is_object()) {
+        const auto &tod = l["timeOfDay"];
+        auto readCol = [](const nlohmann::json &arr, Vector4 &dst) {
+          if (arr.is_array() && arr.size() >= 4) {
+            dst = {arr[0].get<float>(), arr[1].get<float>(),
+                   arr[2].get<float>(), arr[3].get<float>()};
+          }
+        };
+        if (tod.contains("day") && tod["day"].is_object()) {
+          const auto &d = tod["day"];
+          if (d.contains("mainColor")) readCol(d["mainColor"], dayMainColor_);
+          if (d.contains("subColor")) readCol(d["subColor"], daySubColor_);
+          if (d.contains("skyColor")) readCol(d["skyColor"], daySkyColor_);
+          if (d.contains("mainIntensity")) dayMainIntensity_ = d["mainIntensity"].get<float>();
+          if (d.contains("subIntensity")) daySubIntensity_ = d["subIntensity"].get<float>();
+        }
+        if (tod.contains("sunset") && tod["sunset"].is_object()) {
+          const auto &s = tod["sunset"];
+          if (s.contains("mainColor")) readCol(s["mainColor"], sunsetMainColor_);
+          if (s.contains("subColor")) readCol(s["subColor"], sunsetSubColor_);
+          if (s.contains("skyColor")) readCol(s["skyColor"], sunsetSkyColor_);
+          if (s.contains("mainIntensity")) sunsetMainIntensity_ = s["mainIntensity"].get<float>();
+          if (s.contains("subIntensity")) sunsetSubIntensity_ = s["subIntensity"].get<float>();
+        }
+        if (tod.contains("night") && tod["night"].is_object()) {
+          const auto &n = tod["night"];
+          if (n.contains("mainColor")) readCol(n["mainColor"], nightMainColor_);
+          if (n.contains("subColor")) readCol(n["subColor"], nightSubColor_);
+          if (n.contains("mainIntensity")) nightMainIntensity_ = n["mainIntensity"].get<float>();
+          if (n.contains("subIntensity")) nightSubIntensity_ = n["subIntensity"].get<float>();
+          if (n.contains("skyBrightness")) nightSkyBrightness_ = n["skyBrightness"].get<float>();
+          if (n.contains("intensityScale")) nightIntensityScale_ = n["intensityScale"].get<float>();
+        }
+        if (tod.contains("sunrise") && tod["sunrise"].is_object()) {
+          const auto &sr = tod["sunrise"];
+          if (sr.contains("mainColor")) readCol(sr["mainColor"], sunriseMainColor_);
+          if (sr.contains("subColor")) readCol(sr["subColor"], sunriseSubColor_);
+          if (sr.contains("skyColor")) readCol(sr["skyColor"], sunriseSkyColor_);
+          if (sr.contains("mainIntensity")) sunriseMainIntensity_ = sr["mainIntensity"].get<float>();
+          if (sr.contains("subIntensity")) sunriseSubIntensity_ = sr["subIntensity"].get<float>();
+        }
+        UpdateSunLight(0.0f);
       }
     }
 
@@ -2670,6 +2871,72 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
         windBlurDistortion_ = we["blurDistortion"].get<float>();
     }
 
+    // 10. ゲームプレイ進行・スコア・タイミングガイド線設定
+    if (root.contains("gameplay") && root["gameplay"].is_object()) {
+      const auto &gp = root["gameplay"];
+      if (gp.contains("playBaseScrollSpeed"))
+        playBaseScrollSpeed_ = gp["playBaseScrollSpeed"].get<float>();
+      if (gp.contains("playScrollAcceleration"))
+        playScrollAcceleration_ = gp["playScrollAcceleration"].get<float>();
+      if (gp.contains("titleBaseScrollSpeed"))
+        titleBaseScrollSpeed_ = gp["titleBaseScrollSpeed"].get<float>();
+      if (gp.contains("startItemSpawnChance"))
+        startItemSpawnChance_ = gp["startItemSpawnChance"].get<float>();
+      if (gp.contains("startObstacleClearDistance"))
+        startObstacleClearDistance_ =
+            gp["startObstacleClearDistance"].get<float>();
+      if (gp.contains("resultFreezeDuration"))
+        resultFreezeDuration_ = gp["resultFreezeDuration"].get<float>();
+      if (gp.contains("resultShatterDuration"))
+        resultShatterDuration_ = gp["resultShatterDuration"].get<float>();
+      if (gp.contains("hitRumbleDuration"))
+        hitRumbleDuration_ = gp["hitRumbleDuration"].get<float>();
+      if (gp.contains("hitRumbleMotorSpeed"))
+        hitRumbleMotorSpeed_ = gp["hitRumbleMotorSpeed"].get<int>();
+      if (scoreManager_ && gp.contains("bonusScoreMultiplier")) {
+        scoreManager_->SetBonusScoreMultiplier(
+            gp["bonusScoreMultiplier"].get<float>());
+      }
+    }
+
+    if (root.contains("actionGuideLines") &&
+        root["actionGuideLines"].is_object()) {
+      const auto &ag = root["actionGuideLines"];
+      if (ag.contains("enabled"))
+        showActionGuideLines_ = ag["enabled"].get<bool>();
+      if (ag.contains("height"))
+        guideLineHeight_ = ag["height"].get<float>();
+      if (ag.contains("jumpTimingDistance"))
+        jumpGuideTimingDistance_ = ag["jumpTimingDistance"].get<float>();
+      if (ag.contains("rollTimingDistance"))
+        rollGuideTimingDistance_ = ag["rollTimingDistance"].get<float>();
+      if (ag.contains("jumpColor") && ag["jumpColor"].is_array() &&
+          ag["jumpColor"].size() >= 4) {
+        jumpGuideColor_ = {ag["jumpColor"][0].get<float>(),
+                           ag["jumpColor"][1].get<float>(),
+                           ag["jumpColor"][2].get<float>(),
+                           ag["jumpColor"][3].get<float>()};
+      }
+      if (ag.contains("rollColor") && ag["rollColor"].is_array() &&
+          ag["rollColor"].size() >= 4) {
+        rollGuideColor_ = {ag["rollColor"][0].get<float>(),
+                           ag["rollColor"][1].get<float>(),
+                           ag["rollColor"][2].get<float>(),
+                           ag["rollColor"][3].get<float>()};
+      }
+      if (ag.contains("showPlayerTargetLine"))
+        showPlayerTargetLine_ = ag["showPlayerTargetLine"].get<bool>();
+      if (ag.contains("playerTargetLineColor") &&
+          ag["playerTargetLineColor"].is_array() &&
+          ag["playerTargetLineColor"].size() >= 4) {
+        playerTargetLineColor_ = {
+            ag["playerTargetLineColor"][0].get<float>(),
+            ag["playerTargetLineColor"][1].get<float>(),
+            ag["playerTargetLineColor"][2].get<float>(),
+            ag["playerTargetLineColor"][3].get<float>()};
+      }
+    }
+
     stageSettings_->UpdateSidePlanesTransform();
 
     settingsStatusMessage_ = "JSON設定を読み込みました: " + actualFileName;
@@ -2680,6 +2947,33 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
     settingsStatusTimer_ = 3.0f;
     return false;
   }
+}
+
+void GameScene::ReloadAllExternalData() {
+  int okCount = 0;
+  constexpr int kTotalFiles = 7;
+
+  if (Obstacle::LoadParamsFromJson(Obstacle::kDefaultParamsFilePath))
+    okCount++;
+  if (stageSettings_ && stageSettings_->LoadBackgroundLayoutFromJson())
+    okCount++;
+  if (stageSettings_ && stageSettings_->LoadSpawnScriptFromJson())
+    okCount++;
+  if (bossBattleController_ &&
+      bossBattleController_->LoadConfigFromJson(
+          BossBattleController::kDefaultBossConfigPath, boss_.get()))
+    okCount++;
+  if (achievementManager_ && achievementManager_->LoadFromJson())
+    okCount++;
+  if (SoundManager::GetInstance()->LoadSoundTableFromJson())
+    okCount++;
+  if (LoadSettingsFromJson(settingsFileName_))
+    okCount++;
+
+  settingsStatusMessage_ = "全外部JSON一括再読込完了 (" +
+                           std::to_string(okCount) + "/" +
+                           std::to_string(kTotalFiles) + " ファイル成功)";
+  settingsStatusTimer_ = 3.5f;
 }
 
 void GameScene::ResetSettingsToDefault() {
@@ -2799,6 +3093,28 @@ void GameScene::ResetSettingsToDefault() {
   windAnimSpeedMax_ = 3.2f;
   windLineDensity_ = 1.0f;
   windBlurDistortion_ = 1.0f;
+
+  // 10. ゲームプレイ進行・タイミングガイド線設定
+  playBaseScrollSpeed_ = kPlayBaseScrollSpeed;
+  playScrollAcceleration_ = kPlayScrollAcceleration;
+  titleBaseScrollSpeed_ = kTitleBaseScrollSpeed;
+  startItemSpawnChance_ = kStartItemSpawnChance;
+  startObstacleClearDistance_ = kStartObstacleClearDistance;
+  resultFreezeDuration_ = kResultFreezeDuration;
+  resultShatterDuration_ = kResultShatterDuration;
+  hitRumbleDuration_ = kHitRumbleDuration;
+  hitRumbleMotorSpeed_ = kHitRumbleMotorSpeed;
+  if (scoreManager_) {
+    scoreManager_->SetBonusScoreMultiplier(200.0f);
+  }
+  showActionGuideLines_ = true;
+  guideLineHeight_ = 2.18f;
+  jumpGuideTimingDistance_ = 3.0f;
+  rollGuideTimingDistance_ = 3.0f;
+  jumpGuideColor_ = {0.15f, 0.95f, 0.35f, 1.0f};
+  rollGuideColor_ = {1.0f, 0.65f, 0.05f, 1.0f};
+  showPlayerTargetLine_ = true;
+  playerTargetLineColor_ = {0.35f, 0.85f, 1.0f, 0.7f};
 
   stageSettings_->UpdateSidePlanesTransform();
 

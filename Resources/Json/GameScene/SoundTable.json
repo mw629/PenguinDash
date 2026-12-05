@@ -1,0 +1,26 @@
+{
+    "bgm": {
+        "Title": { "path": "Resources/Audio/BGM/BGM_Title.mp3", "volumeScale": 1.0 },
+        "Play":  { "path": "Resources/Audio/BGM/BGM_Play.mp3",  "volumeScale": 0.5 },
+        "Boss":  { "path": "Resources/Audio/BGM/BGM_Boss.mp3",  "volumeScale": 0.7 }
+    },
+    "se": {
+        "Jump":         { "path": "Resources/Audio/SE/SE_Jump.wav",                  "volumeScale": 1.0 },
+        "Land":         { "path": "Resources/Audio/SE/SE_Land.wav",                  "volumeScale": 1.0 },
+        "Slide":        { "path": "Resources/Audio/SE/SE_Slide.wav",                 "volumeScale": 1.0 },
+        "LaneChange":   { "path": "Resources/Audio/SE/SE_LaneChange.wav",            "volumeScale": 1.0 },
+        "ItemGet":      { "path": "Resources/Audio/SE/SE_ItemGet.wav",               "volumeScale": 1.0 },
+        "Barrier":      { "path": "Resources/Audio/SE/SE_Barrier.wav",               "volumeScale": 1.0 },
+        "BarrierBreak": { "path": "Resources/Audio/SE/SE_BarrierBreak.wav",          "volumeScale": 1.0 },
+        "BonusHit":     { "path": "Resources/Audio/SE/SE_BonusHit.wav",              "volumeScale": 1.0 },
+        "ClearBomb":    { "path": "Resources/Audio/SE/SE_ClearBomb.wav",             "volumeScale": 1.0 },
+        "Crash":        { "path": "Resources/Audio/SE/SE_Crash.wav",                 "volumeScale": 1.0 },
+        "BossReflect":  { "path": "Resources/Audio/SE/SE_BossReflect.wav",           "volumeScale": 1.0 },
+        "BossLand":     { "path": "Resources/Audio/SE/SE_BossLand.wav",              "volumeScale": 1.0 },
+        "BossHit":      { "path": "Resources/Audio/SE/SE_BossDamage.wav",            "volumeScale": 1.0 },
+        "BossDefeat":   { "path": "Resources/Audio/SE/SE_BossDefeat.wav",            "volumeScale": 1.0 },
+        "Start":        { "path": "Resources/Audio/SE/SE_Start.wav",                 "volumeScale": 0.2 },
+        "Freeze":       { "path": "Resources/Audio/SE/Transition/Freeze.mp3",        "volumeScale": 1.0 },
+        "IceCracking":  { "path": "Resources/Audio/SE/Transition/IceCracking.mp3",   "volumeScale": 1.0 }
+    }
+}

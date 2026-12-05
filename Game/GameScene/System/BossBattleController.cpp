@@ -8,9 +8,14 @@
 #include <Input/GamePadInput.h>
 #include <Input/Input.h>
 #include <Stage/StageSettings.h>
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <imgui.h>
+#include <nlohmann/json.hpp>
 
 // =========================================================================
 // IBossAttackPattern（Strategyパターンによる攻撃パターン分離）
@@ -134,10 +139,299 @@ BossBattleController::ResolvePattern(PatternType pattern) {
 
 void BossBattleController::Reset() {
   bossAttackTimer_ = 0.0f;
+  currentEffectiveInterval_ = attackIntervalFrames_;
   currentReflectLane_ = kNoReflectLane;
   attackQueue_.clear();
   lastPatternIndex_ = -1;
+  lastScriptedPatternId_.clear();
   currentPattern_ = PatternType::Standard;
+  currentPatternName_ = "通常";
+}
+
+namespace {
+Obstacle::Type ParseBossAttackType(const std::string &str) {
+  std::string lower = str;
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  if (lower == "bossattackreflectable" || lower == "reflect" ||
+      lower == "reflectable") {
+    return Obstacle::Type::BossAttackReflectable;
+  }
+  if (lower == "bossattacklow" || lower == "low" || lower == "jump") {
+    return Obstacle::Type::BossAttackLow;
+  }
+  if (lower == "bossattackhigh" || lower == "high" || lower == "slide") {
+    return Obstacle::Type::BossAttackHigh;
+  }
+  return Obstacle::Type::BossAttack;
+}
+
+Vector3 ReadBossVec3(const nlohmann::json &j, const Vector3 &fallback) {
+  if (j.is_array() && j.size() >= 3 && j[0].is_number() && j[1].is_number() &&
+      j[2].is_number()) {
+    return {j[0].get<float>(), j[1].get<float>(), j[2].get<float>()};
+  }
+  return fallback;
+}
+
+Vector4 ReadBossVec4(const nlohmann::json &j, const Vector4 &fallback) {
+  if (j.is_array() && j.size() >= 4 && j[0].is_number() && j[1].is_number() &&
+      j[2].is_number() && j[3].is_number()) {
+    return {j[0].get<float>(), j[1].get<float>(), j[2].get<float>(),
+            j[3].get<float>()};
+  }
+  return fallback;
+}
+} // namespace
+
+bool BossBattleController::LoadConfigFromJson(const std::string &filePath,
+                                              Boss *boss) {
+  try {
+    if (!std::filesystem::exists(filePath)) {
+      return false;
+    }
+
+    std::ifstream ifs(filePath);
+    if (!ifs.is_open()) {
+      return false;
+    }
+
+    nlohmann::json root;
+    ifs >> root;
+    ifs.close();
+
+    // 1. ボスステータス・演出パラメータ
+    if (boss && root.contains("bossStatus") && root["bossStatus"].is_object()) {
+      const auto &bs = root["bossStatus"];
+      if (bs.contains("maxHP"))
+        boss->SetMaxHP(bs["maxHP"].get<int>());
+      if (bs.contains("startPos"))
+        boss->SetDefaultStartPos(
+            ReadBossVec3(bs["startPos"], boss->GetDefaultStartPos()));
+      if (bs.contains("targetPos"))
+        boss->SetDefaultTargetPos(
+            ReadBossVec3(bs["targetPos"], boss->GetDefaultTargetPos()));
+      if (bs.contains("scale"))
+        boss->SetDefaultScale(
+            ReadBossVec3(bs["scale"], boss->GetDefaultScale()));
+      if (bs.contains("damageFlashDuration"))
+        boss->SetDamageFlashDuration(bs["damageFlashDuration"].get<float>());
+      if (bs.contains("damageColor"))
+        boss->SetDamageColor(
+            ReadBossVec4(bs["damageColor"], boss->GetDamageColor()));
+      if (bs.contains("appearanceDuration"))
+        boss->SetAppearanceDuration(bs["appearanceDuration"].get<float>());
+      if (bs.contains("appearanceMaxShake"))
+        boss->SetAppearanceMaxShake(bs["appearanceMaxShake"].get<float>());
+      if (bs.contains("battleAnimSpeed"))
+        boss->SetBattleAnimSpeed(bs["battleAnimSpeed"].get<float>());
+      if (bs.contains("battleBobbingAmplitude"))
+        boss->SetBattleBobbingAmplitude(
+            bs["battleBobbingAmplitude"].get<float>());
+      if (bs.contains("defeatDuration"))
+        boss->SetDefeatDuration(bs["defeatDuration"].get<float>());
+      if (bs.contains("defeatSinkSpeed"))
+        boss->SetDefeatSinkSpeed(bs["defeatSinkSpeed"].get<float>());
+      if (bs.contains("victoryRiseSpeed"))
+        boss->SetVictoryRiseSpeed(bs["victoryRiseSpeed"].get<float>());
+    }
+
+    // 2. 戦闘ルールパラメータ
+    if (root.contains("combat") && root["combat"].is_object()) {
+      const auto &cb = root["combat"];
+      if (cb.contains("attackIntervalFrames"))
+        attackIntervalFrames_ =
+            (std::max)(15.0f, cb["attackIntervalFrames"].get<float>());
+      if (cb.contains("bossAABBSize"))
+        bossAABBSize_ = (std::max)(0.5f, cb["bossAABBSize"].get<float>());
+      if (cb.contains("attackReflectMaxZ"))
+        attackReflectMaxZ_ = cb["attackReflectMaxZ"].get<float>();
+      if (cb.contains("reflectHitMinProgress"))
+        reflectHitMinProgress_ =
+            std::clamp(cb["reflectHitMinProgress"].get<float>(), 0.0f, 1.0f);
+      if (cb.contains("spawnY") && cb["spawnY"].is_object()) {
+        const auto &sy = cb["spawnY"];
+        if (sy.contains("normal"))
+          spawnYNormal_ = sy["normal"].get<float>();
+        if (sy.contains("reflectable"))
+          spawnYReflectable_ = sy["reflectable"].get<float>();
+        if (sy.contains("low"))
+          spawnYLow_ = sy["low"].get<float>();
+        if (sy.contains("high"))
+          spawnYHigh_ = sy["high"].get<float>();
+      }
+      currentEffectiveInterval_ = attackIntervalFrames_;
+    }
+
+    // 3. 外部スクリプト攻撃パターン
+    if (root.contains("patterns") && root["patterns"].is_array() &&
+        !root["patterns"].empty()) {
+      scriptedPatterns_.clear();
+      for (const auto &pj : root["patterns"]) {
+        if (!pj.is_object())
+          continue;
+        ScriptedBossPattern pat;
+        pat.id = pj.value("id", "pattern");
+        pat.name = pj.value("name", pat.id);
+        pat.allowMirror = pj.value("allowMirror", false);
+        pat.intervalMultiplier =
+            (std::max)(0.3f, pj.value("intervalMultiplier", 1.0f));
+        if (pj.contains("attacks") && pj["attacks"].is_array()) {
+          for (const auto &aj : pj["attacks"]) {
+            if (!aj.is_object())
+              continue;
+            ScriptedAttackCommand cmd;
+            cmd.delayFrames = (std::max)(0.0f, aj.value("delayFrames", 0.0f));
+            if (aj.contains("lane")) {
+              if (aj["lane"].is_number_integer()) {
+                cmd.fixedLane = std::clamp(aj["lane"].get<int>(), 0, kLaneCount - 1);
+                cmd.laneMode.clear();
+              } else if (aj["lane"].is_string()) {
+                cmd.fixedLane = -1;
+                cmd.laneMode = aj["lane"].get<std::string>();
+              }
+            }
+            cmd.type = ParseBossAttackType(
+                aj.value("type", std::string("BossAttack")));
+            pat.attacks.push_back(std::move(cmd));
+          }
+        }
+        if (!pat.attacks.empty()) {
+          scriptedPatterns_.push_back(std::move(pat));
+        }
+      }
+      useScriptedPatterns_ = !scriptedPatterns_.empty();
+    }
+
+    // 4. HP段階別フェーズテーブル
+    if (root.contains("hpPhases") && root["hpPhases"].is_array() &&
+        !root["hpPhases"].empty()) {
+      hpPhases_.clear();
+      for (const auto &phj : root["hpPhases"]) {
+        if (!phj.is_object())
+          continue;
+        BossHpPhaseConfig phase;
+        phase.name = phj.value("name", "Phase");
+        phase.minHp = phj.value("minHp", 0);
+        phase.attackIntervalMultiplier =
+            (std::max)(0.3f, phj.value("attackIntervalMultiplier", 1.0f));
+        if (phj.contains("patternIds") && phj["patternIds"].is_array()) {
+          for (const auto &idj : phj["patternIds"]) {
+            if (idj.is_string()) {
+              phase.patternIds.push_back(idj.get<std::string>());
+            }
+          }
+        }
+        if (!phase.patternIds.empty()) {
+          hpPhases_.push_back(std::move(phase));
+        }
+      }
+      std::sort(hpPhases_.begin(), hpPhases_.end(),
+                [](const BossHpPhaseConfig &a, const BossHpPhaseConfig &b) {
+                  return a.minHp > b.minHp;
+                });
+    }
+
+    return true;
+  } catch (const std::exception &) {
+    return false;
+  }
+}
+
+const BossBattleController::ScriptedBossPattern *
+BossBattleController::FindScriptedPattern(const std::string &id) const {
+  for (const auto &pat : scriptedPatterns_) {
+    if (pat.id == id) {
+      return &pat;
+    }
+  }
+  return nullptr;
+}
+
+void BossBattleController::EnqueueScriptedPattern(
+    const ScriptedBossPattern &pattern, float phaseIntervalMult) {
+  const bool mirror = pattern.allowMirror && (std::rand() % 2 == 1);
+  const int safeLane = std::rand() % kLaneCount;
+  const int reflectLane =
+      (safeLane + 1 + std::rand() % (kLaneCount - 1)) % kLaneCount;
+  const int randomEdgeLane = (std::rand() % 2 == 0) ? 0 : (kLaneCount - 1);
+
+  currentPatternName_ = pattern.name + (mirror ? " (反転)" : "");
+  currentEffectiveInterval_ =
+      attackIntervalFrames_ * phaseIntervalMult * pattern.intervalMultiplier;
+
+  for (const auto &cmd : pattern.attacks) {
+    if (cmd.fixedLane >= 0) {
+      int lane = mirror ? (kLaneCount - 1 - cmd.fixedLane) : cmd.fixedLane;
+      attackQueue_.push_back({cmd.delayFrames, lane, cmd.type});
+      continue;
+    }
+
+    if (cmd.laneMode == "all") {
+      for (int i = 0; i < kLaneCount; ++i) {
+        attackQueue_.push_back({cmd.delayFrames, i, cmd.type});
+      }
+    } else if (cmd.laneMode == "reflect") {
+      attackQueue_.push_back({cmd.delayFrames, reflectLane, cmd.type});
+    } else if (cmd.laneMode == "safe") {
+      attackQueue_.push_back({cmd.delayFrames, safeLane, cmd.type});
+    } else if (cmd.laneMode == "other") {
+      for (int i = 0; i < kLaneCount; ++i) {
+        if (i != safeLane && i != reflectLane) {
+          attackQueue_.push_back({cmd.delayFrames, i, cmd.type});
+        }
+      }
+    } else if (cmd.laneMode == "randomEdge") {
+      attackQueue_.push_back({cmd.delayFrames, randomEdgeLane, cmd.type});
+    } else {
+      int lane = std::rand() % kLaneCount;
+      attackQueue_.push_back({cmd.delayFrames, lane, cmd.type});
+    }
+  }
+}
+
+bool BossBattleController::TriggerScriptedPattern(const std::string &patternId) {
+  const ScriptedBossPattern *pat = FindScriptedPattern(patternId);
+  if (!pat) {
+    return false;
+  }
+  attackQueue_.clear();
+  lastScriptedPatternId_ = pat->id;
+  EnqueueScriptedPattern(*pat, 1.0f);
+  return true;
+}
+
+void BossBattleController::TriggerNextPatternByHP(int bossHP) {
+  if (useScriptedPatterns_ && !scriptedPatterns_.empty()) {
+    const BossHpPhaseConfig *activePhase = nullptr;
+    for (const auto &phase : hpPhases_) {
+      if (bossHP >= phase.minHp) {
+        activePhase = &phase;
+        break;
+      }
+    }
+
+    if (activePhase && !activePhase->patternIds.empty()) {
+      const auto &pool = activePhase->patternIds;
+      std::string chosenId = pool[std::rand() % pool.size()];
+      if (pool.size() > 1 && chosenId == lastScriptedPatternId_) {
+        chosenId = pool[(std::rand() + 1) % pool.size()];
+      }
+      if (const ScriptedBossPattern *pat = FindScriptedPattern(chosenId)) {
+        lastScriptedPatternId_ = pat->id;
+        EnqueueScriptedPattern(*pat, activePhase->attackIntervalMultiplier);
+        return;
+      }
+    }
+
+    const auto &pat = scriptedPatterns_[std::rand() % scriptedPatterns_.size()];
+    lastScriptedPatternId_ = pat.id;
+    EnqueueScriptedPattern(pat, 1.0f);
+    return;
+  }
+
+  PatternType nextPattern = SelectNextPattern(bossHP);
+  EnqueuePattern(nextPattern);
 }
 
 void BossBattleController::SpawnAttack(StageSettings *stageSettings, int lane,
@@ -150,11 +444,11 @@ void BossBattleController::SpawnAttack(StageSettings *stageSettings, int lane,
     float baseY;
     bool addHalfHeight;
   };
-  static constexpr BossAttackSpawnSpec kSpawnSpecs[] = {
-      {Obstacle::Type::BossAttack, kBaseSpawnY, true},
-      {Obstacle::Type::BossAttackReflectable, kBaseSpawnY, true},
-      {Obstacle::Type::BossAttackLow, 2.5f, false},  // StageSettings::kObstacleSpawnYLow
-      {Obstacle::Type::BossAttackHigh, 4.6f, false}, // StageSettings::kObstacleSpawnYHigh
+  const BossAttackSpawnSpec kSpawnSpecs[] = {
+      {Obstacle::Type::BossAttack, spawnYNormal_, true},
+      {Obstacle::Type::BossAttackReflectable, spawnYReflectable_, true},
+      {Obstacle::Type::BossAttackLow, spawnYLow_, false},
+      {Obstacle::Type::BossAttackHigh, spawnYHigh_, false},
   };
   float targetY = kBaseSpawnY;
   bool addHalfHeight = false;
@@ -263,13 +557,12 @@ void BossBattleController::Update(float timeScale, Boss *boss,
       }
     }
 
-    // キューが空のときにインターバルタイマーを進める（約2秒に1回）
+    // キューが空のときにインターバルタイマーを進める
     if (attackQueue_.empty()) {
       bossAttackTimer_ += timeScale;
-      if (bossAttackTimer_ >= kAttackIntervalFrames) {
-        bossAttackTimer_ -= kAttackIntervalFrames;
-        PatternType nextPattern = SelectNextPattern(boss->GetHP());
-        EnqueuePattern(nextPattern);
+      if (bossAttackTimer_ >= currentEffectiveInterval_) {
+        bossAttackTimer_ -= currentEffectiveInterval_;
+        TriggerNextPatternByHP(boss->GetHP());
       }
     }
 
@@ -293,8 +586,8 @@ void BossBattleController::Update(float timeScale, Boss *boss,
     }
 
     AABB bossAABB =
-        Collision::MakeAABB(boss->GetTransform(), kBossAABBSize, kBossAABBSize,
-                            kBossAABBSize);
+        Collision::MakeAABB(boss->GetTransform(), bossAABBSize_, bossAABBSize_,
+                            bossAABBSize_);
 
     for (int j = 0; j < stageSettings->GetMaxObstacles(); j++) {
       Obstacle *obs = stageSettings->GetObstacle(j);
@@ -323,7 +616,7 @@ void BossBattleController::Update(float timeScale, Boss *boss,
           lane = 2;
 
         float z = obs->GetTransform().translate.z;
-        if (z > bossAttackReflectMinZ_ && z < kAttackReflectMaxZ) {
+        if (z > bossAttackReflectMinZ_ && z < attackReflectMaxZ_) {
           currentReflectLane_ = lane;
 
           if (lane >= 0 && lane < kLaneCount && pushLane[lane]) {
@@ -352,7 +645,7 @@ void BossBattleController::Update(float timeScale, Boss *boss,
             obs->GetTransform(), obs->GetCollisionWidth(),
             obs->GetCollisionHeight(), obs->GetCollisionDepth());
 
-        if ((obs->GetReflectProgress() >= kReflectHitMinProgress &&
+        if ((obs->GetReflectProgress() >= reflectHitMinProgress_ &&
              Collision::CheckAABB(bossAABB, obsAABB)) ||
             obs->GetReflectProgress() >= 1.0f) {
           obs->Deactivate();
@@ -420,37 +713,46 @@ void BossBattleController::ImGui(Boss *boss,
       ImGui::Text("プレイヤーまでの攻撃生成距離: %.1f m", -bossAttackSpawnZ_);
 
       ImGui::Separator();
-      ImGui::Text("攻撃パターン:");
-      const char *patternNames[] = {
-          "通常 (安全1 / ボム1 / 反射弾1)",
-          "ジャンプアクション (低波 + 反射弾)",
-          "スライドアクション (高アーチ + 反射弾)",
-          "連続ウェーブ (左->右 または 右->左)",
-          "二重ウェーブ (2段メテオ)"};
-      ImGui::Text("現在のパターン: %s",
-                  patternNames[static_cast<int>(currentPattern_)]);
+      ImGui::Text("攻撃パターン (%s):",
+                  useScriptedPatterns_ ? "外部JSONスクリプト駆動" : "内蔵フォールバック");
+      ImGui::Text("現在のパターン: %s", currentPatternName_.c_str());
       ImGui::Text("待機中攻撃数: %zu 発", attackQueue_.size());
       ImGui::Text("攻撃間隔タイマー: %.1f / %.1f", bossAttackTimer_,
-                  kAttackIntervalFrames);
+                  currentEffectiveInterval_);
+      if (ImGui::Button("ボス設定・攻撃パターン再読込 (BossAttackPatterns.json)")) {
+        LoadConfigFromJson(kDefaultBossConfigPath, boss);
+      }
 
-      struct PatternTriggerButton {
-        const char *label;
-        PatternType type;
-        bool sameLine;
-      };
-      static constexpr PatternTriggerButton kPatternButtons[] = {
-          {"発動: 通常", PatternType::Standard, false},
-          {"発動: ジャンプ", PatternType::JumpAction, true},
-          {"発動: スライド", PatternType::SlideAction, false},
-          {"発動: 連続ウェーブ", PatternType::SequentialWave, true},
-          {"発動: 二重ウェーブ", PatternType::DoubleWave, false},
-      };
-      for (const auto &btn : kPatternButtons) {
-        if (btn.sameLine) {
-          ImGui::SameLine();
+      if (useScriptedPatterns_ && !scriptedPatterns_.empty()) {
+        for (size_t i = 0; i < scriptedPatterns_.size(); ++i) {
+          if (i % 2 == 1) {
+            ImGui::SameLine();
+          }
+          std::string label = "発動: " + scriptedPatterns_[i].id;
+          if (ImGui::Button(label.c_str())) {
+            TriggerScriptedPattern(scriptedPatterns_[i].id);
+          }
         }
-        if (ImGui::Button(btn.label)) {
-          TriggerPattern(btn.type);
+      } else {
+        struct PatternTriggerButton {
+          const char *label;
+          PatternType type;
+          bool sameLine;
+        };
+        static constexpr PatternTriggerButton kPatternButtons[] = {
+            {"発動: 通常", PatternType::Standard, false},
+            {"発動: ジャンプ", PatternType::JumpAction, true},
+            {"発動: スライド", PatternType::SlideAction, false},
+            {"発動: 連続ウェーブ", PatternType::SequentialWave, true},
+            {"発動: 二重ウェーブ", PatternType::DoubleWave, false},
+        };
+        for (const auto &btn : kPatternButtons) {
+          if (btn.sameLine) {
+            ImGui::SameLine();
+          }
+          if (ImGui::Button(btn.label)) {
+            TriggerPattern(btn.type);
+          }
         }
       }
 

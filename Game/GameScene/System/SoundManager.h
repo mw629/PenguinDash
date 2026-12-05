@@ -37,10 +37,18 @@ public:
     /// </summary>
     static SoundManager* GetInstance();
 
+    static constexpr const char* kDefaultSoundTablePath =
+        "Resources/Json/GameScene/SoundTable.json";
+
     /// <summary>
     /// サウンドアセット（BGM/SE）の読み込み・初期化
     /// </summary>
     void Initialize();
+
+    /// <summary>
+    /// 外部JSONからサウンドパス・音量補正テーブルを再読み込みする
+    /// </summary>
+    bool LoadSoundTableFromJson(const std::string& filePath = kDefaultSoundTablePath);
 
     /// <summary>
     /// 再生中サウンドの停止と解放処理

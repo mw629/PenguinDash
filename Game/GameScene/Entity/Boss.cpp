@@ -26,15 +26,15 @@ void Boss::SetLighting(bool enabled) {
 
 void Boss::Reset() {
   isActive_ = false;
-  hp_ = kMaxHP;
+  hp_ = maxHP_;
   isHit_ = false;
   hitTimer_ = 0.0f;
 
-  startPos_ = kDefaultStartPos;
-  targetPos_ = kDefaultTargetPos;
+  startPos_ = defaultStartPos_;
+  targetPos_ = defaultTargetPos_;
   transform_.translate = startPos_;
   transform_.rotate = {0.0f, 0.0f, 0.0f};
-  transform_.scale = kDefaultBossScale;
+  transform_.scale = defaultScale_;
 
   ChangeState(BossState::Appearance);
 
@@ -50,7 +50,7 @@ void Boss::Reset() {
 }
 
 void Boss::Spawn() {
-  Spawn(kDefaultTargetPos.x, kDefaultTargetPos.y, kDefaultTargetPos.z);
+  Spawn(defaultTargetPos_.x, defaultTargetPos_.y, defaultTargetPos_.z);
 }
 
 void Boss::Spawn(float x, float y, float z) {
@@ -149,10 +149,10 @@ void Boss::ImGuiInnerComponents() {
 void Boss::ApplyDamage() {
   hp_--;
   isHit_ = true;
-  hitTimer_ = kDamageFlashDuration; // ダメージ演出時間
-  model_->SetColor(kDamageColor);   // 赤く光る
+  hitTimer_ = damageFlashDuration_; // ダメージ演出時間
+  model_->SetColor(damageColor_);   // 赤く光る
   if (model_->GetMaterial()) {
-    model_->GetMaterial()->SetColor(kDamageColor);
+    model_->GetMaterial()->SetColor(damageColor_);
   }
 }
 

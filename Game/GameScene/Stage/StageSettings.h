@@ -1,11 +1,14 @@
 #pragma once
 #include "GameObjectManager.h"
+#include "LevelDataLoader.h"
 #include "RenderObject.h"
+#include "StageSpawnScript.h"
 #include <Engine.h>
 #include <Entity/Obstacle.h>
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 /// <summary>
@@ -250,12 +253,43 @@ private:
   float babySealSpinSpeed_ =
       kDefaultBabySealSpinSpeed; // アザラシが水面をスピンする速度 (rad/s)
 
+  // 外部JSON設定（背景物配置・Blender出力JSON・出現スクリプト）
+  StageBackgroundLayoutData bgLayout_ = StageBackgroundLayoutData::CreateDefault();
+  StageSpawnScriptData spawnScript_ = StageSpawnScriptData::CreateDefault();
+
+  struct PlacedBgPropInstance {
+    PlacedBackgroundObjectSpec spec;
+    std::shared_ptr<RenderObject> renderObj;
+    std::shared_ptr<Model> model;
+    float currentZ = 0.0f;
+    float currentRotY = 0.0f;
+    float bobbingPhase = 0.0f;
+  };
+  std::vector<PlacedBgPropInstance> placedBgProps_;
+
+  float currentRunDistance_ = 0.0f;
+  std::string lastSpawnedWaveId_ = "(none)";
+  std::string lastSpawnedWaveName_ = "未生成";
+  size_t oneLaneScriptCursor_ = 0;
+  float extraWaveSpacingDistance_ = 0.0f;
+
   float CalculateWaterHeight(float x, float z, float time) const;
   static const IDriftIceBehavior *ResolveDriftIceBehavior(DriftIce::Type type);
   void GenerateDriftIce(Matrix4x4 view = IdentityMatrix());
+  void ClearDriftIce();
   void UpdateDriftIce(Matrix4x4 view, float currentScroll, float timeScale);
   void ResetDriftIce();
   void SetupSingleDriftIce(DriftIce &ice, bool spawnFarAway, int index);
+  void RebuildPlacedBackgroundObjects(Matrix4x4 view = IdentityMatrix());
+  void ClearPlacedBackgroundObjects();
+  void UpdatePlacedBackgroundObjects(Matrix4x4 view, float currentScroll,
+                                     float timeScale);
+  void ResetPlacedBackgroundObjects();
+  float GetSpawnYForObstacle(Obstacle::Type type) const;
+  bool SpawnScriptedThreeLaneWave(float baseZ, int currentLaneCount,
+                                  int currentMinLane, float currentLaneWidth,
+                                  int bonusLane, Obstacle::Type itemType,
+                                  const StageWavePattern *forcedWave = nullptr);
 
   static constexpr float kDefaultRoadChunkFallInitialSpeed = 2.0f;
   static constexpr float kDefaultRoadChunkFallGravity = 35.0f;
@@ -650,6 +684,27 @@ public:
   float GetWaterWidthScale() const { return waterWidthScale_; }
   void SetWaterWidthScale(float scale);
   void UpdateSidePlanesTransform(Matrix4x4 view = IdentityMatrix());
+
+  /// <summary>
+  /// 外部背景レイアウトJSON（および参照されるBlender出力JSON）の再読み込み
+  /// </summary>
+  bool LoadBackgroundLayoutFromJson(
+      const std::string &filePath =
+          LevelDataLoader::kDefaultBackgroundLayoutPath);
+
+  /// <summary>
+  /// 外部障害物・敵出現スクリプトJSONの再読み込み
+  /// </summary>
+  bool LoadSpawnScriptFromJson(
+      const std::string &filePath = StageSpawnScriptLoader::kDefaultFilePath);
+
+  void SetCurrentRunDistance(float distance) { currentRunDistance_ = distance; }
+  float GetCurrentRunDistance() const { return currentRunDistance_; }
+  const StageSpawnScriptData &GetSpawnScript() const { return spawnScript_; }
+  const StageBackgroundLayoutData &GetBackgroundLayout() const {
+    return bgLayout_;
+  }
+  size_t GetPlacedBgPropCount() const { return placedBgProps_.size(); }
 
   /// <summary>
   /// ステージ状態（速度、スクロール、流氷、障害物）のリセット

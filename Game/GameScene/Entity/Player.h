@@ -127,6 +127,7 @@ private:
 
   // 先行入力バッファパラメータ（操作感向上: 約0.16秒）
   static constexpr float kDefaultInputBufferFrames = 10.0f;
+  float inputBufferFrames_ = kDefaultInputBufferFrames;
   float bufferedJumpTimer_ = 0.0f;
   float bufferedRollTimer_ = 0.0f;
   int bufferedLaneDirection_ = 0; // -1: 左, +1: 右, 0: なし
@@ -301,10 +302,17 @@ public:
   CharacterAnimator *GetModel() { return model_.get(); }
   bool GetKeepRolling() const { return keepRolling_; }
   float GetRollTransitionDuration() const { return rollTransitionDuration_; }
+  void SetRollTransitionDuration(float d) { rollTransitionDuration_ = d; }
   float GetWalkTransitionDuration() const { return walkTransitionDuration_; }
+  void SetWalkTransitionDuration(float d) { walkTransitionDuration_ = d; }
   float GetJumpRecovery() const { return jumpRecovery_; }
+  void SetJumpRecovery(float r) { jumpRecovery_ = r; }
   float GetRollRecovery() const { return rollRecovery_; }
+  void SetRollRecovery(float r) { rollRecovery_ = r; }
   float GetLaneChangeRecovery() const { return laneChangeRecovery_; }
+  void SetLaneChangeRecovery(float r) { laneChangeRecovery_ = r; }
+  float GetInputBufferFrames() const { return inputBufferFrames_; }
+  void SetInputBufferFrames(float f) { inputBufferFrames_ = f; }
 
   // 腹滑り雪玉化描画アクセサ
   bool GetIsSnowballActive() const { return isSnowballActive_; }

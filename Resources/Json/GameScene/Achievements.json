@@ -1,0 +1,45 @@
+{
+    "achievements": [
+        { "id": "dist_500",  "title": "ペンギン散歩",       "description": "走行距離500mを突破する",     "scoreReward": 200.0,  "kind": "progress", "metric": "distance", "targetValue": 500.0,  "unit": "m", "rarity": "Common" },
+        { "id": "dist_1000", "title": "俊足のランナー",     "description": "走行距離1000mを突破する",    "scoreReward": 500.0,  "kind": "progress", "metric": "distance", "targetValue": 1000.0, "unit": "m", "rarity": "Common" },
+        { "id": "dist_2000", "title": "氷原の覇者",         "description": "走行距離2000mを突破する",    "scoreReward": 1000.0, "kind": "progress", "metric": "distance", "targetValue": 2000.0, "unit": "m", "rarity": "Rare" },
+        { "id": "dist_5000", "title": "南極点到達！",       "description": "走行距離5000mを突破する",    "scoreReward": 2000.0, "kind": "progress", "metric": "distance", "targetValue": 5000.0, "unit": "m", "rarity": "SuperRare" },
+
+        { "id": "bonus_1",  "title": "初撃破！",             "description": "ボーナス敵を1体吹っ飛ばす",      "scoreReward": 300.0,  "kind": "progress", "metric": "bonusEnemyHitCount", "targetValue": 1.0,  "unit": "体", "rarity": "Common" },
+        { "id": "bonus_3",  "title": "ボーナスコレクター",   "description": "ボーナス敵を累計3体吹っ飛ばす",  "scoreReward": 800.0,  "kind": "progress", "metric": "bonusEnemyHitCount", "targetValue": 3.0,  "unit": "体", "rarity": "Rare" },
+        { "id": "bonus_5",  "title": "ボーナスハンター",     "description": "ボーナス敵を累計5体吹っ飛ばす",  "scoreReward": 1500.0, "kind": "progress", "metric": "bonusEnemyHitCount", "targetValue": 5.0,  "unit": "体", "rarity": "SuperRare" },
+        { "id": "bonus_10", "title": "雪だるまバスター",     "description": "ボーナス敵を累計10体吹っ飛ばす", "scoreReward": 2500.0, "kind": "progress", "metric": "bonusEnemyHitCount", "targetValue": 10.0, "unit": "体", "rarity": "SuperRare" },
+
+        { "id": "score_1000",  "title": "スコアスターター", "description": "スコア1,000ptを突破する",  "scoreReward": 300.0,  "kind": "progress", "metric": "score", "targetValue": 1000.0,  "unit": "pt", "rarity": "Common" },
+        { "id": "score_3000",  "title": "ハイスコアラー",   "description": "スコア3,000ptを突破する",  "scoreReward": 1000.0, "kind": "progress", "metric": "score", "targetValue": 3000.0,  "unit": "pt", "rarity": "Rare" },
+        { "id": "score_5000",  "title": "スコアマスター",   "description": "スコア5,000ptを突破する",  "scoreReward": 2500.0, "kind": "progress", "metric": "score", "targetValue": 5000.0,  "unit": "pt", "rarity": "SuperRare" },
+        { "id": "score_10000", "title": "レジェンドペンギン","description": "スコア10,000ptを突破する", "scoreReward": 3000.0, "kind": "progress", "metric": "score", "targetValue": 10000.0, "unit": "pt", "rarity": "SuperRare" },
+
+        { "id": "jump_10", "title": "ジャンピングスター", "description": "ジャンプを累計10回行う",       "scoreReward": 300.0, "kind": "progress", "metric": "jumpCount",       "targetValue": 10.0, "unit": "回", "rarity": "Common" },
+        { "id": "jump_30", "title": "空飛ぶペンギン",     "description": "ジャンプを累計30回行う",       "scoreReward": 800.0, "kind": "progress", "metric": "jumpCount",       "targetValue": 30.0, "unit": "回", "rarity": "Rare" },
+        { "id": "roll_10", "title": "スライディング職人", "description": "スライディングを累計10回行う", "scoreReward": 300.0, "kind": "progress", "metric": "rollCount",       "targetValue": 10.0, "unit": "回", "rarity": "Common" },
+        { "id": "roll_30", "title": "氷上の曲芸師",       "description": "スライディングを累計30回行う", "scoreReward": 800.0, "kind": "progress", "metric": "rollCount",       "targetValue": 30.0, "unit": "回", "rarity": "Rare" },
+        { "id": "lane_15", "title": "華麗なるステップ",   "description": "レーン移動を累計15回行う",     "scoreReward": 300.0, "kind": "progress", "metric": "laneChangeCount", "targetValue": 15.0, "unit": "回", "rarity": "Common" },
+        { "id": "lane_40", "title": "氷上のダンサー",     "description": "レーン移動を累計40回行う",     "scoreReward": 800.0, "kind": "progress", "metric": "laneChangeCount", "targetValue": 40.0, "unit": "回", "rarity": "Rare" },
+
+        { "id": "speed_zone",       "title": "トップスピード", "description": "1レーンモードに突入する", "scoreReward": 500.0,  "kind": "condition", "metric": "isOneLaneMode",     "rarity": "Rare" },
+        { "id": "speed_zone_clear", "title": "疾風の突破者",   "description": "1レーンモードを完走する", "scoreReward": 1000.0, "kind": "progress",  "metric": "oneLaneClearCount", "targetValue": 1.0, "unit": "回", "rarity": "Rare" },
+
+        { "id": "unmoved_3s", "title": "不動の精神", "description": "3秒間動かずに留まる", "scoreReward": 500.0,  "kind": "progress", "metric": "unMovedTime", "targetValue": 3.0, "unit": "秒", "rarity": "Rare" },
+        { "id": "unmoved_5s", "title": "石像の境地", "description": "5秒間動かずに留まる", "scoreReward": 1000.0, "kind": "progress", "metric": "unMovedTime", "targetValue": 5.0, "unit": "秒", "rarity": "SuperRare" },
+
+        { "id": "barrier_block_1",  "title": "九死に一生",       "description": "バリアで障害物の激突を1回防ぐ",     "scoreReward": 400.0,  "kind": "progress", "metric": "barrierBlockCount", "targetValue": 1.0,   "unit": "回", "rarity": "Common" },
+        { "id": "barrier_block_3",  "title": "鉄壁のペンギン",   "description": "バリアで障害物の激突を累計3回防ぐ", "scoreReward": 1200.0, "kind": "progress", "metric": "barrierBlockCount", "targetValue": 3.0,   "unit": "回", "rarity": "Rare" },
+        { "id": "clear_bomb_1",     "title": "一掃ボマー",       "description": "ボムアイテムで障害物を一掃する",    "scoreReward": 400.0,  "kind": "progress", "metric": "clearBombCount",    "targetValue": 1.0,   "unit": "回", "rarity": "Common" },
+        { "id": "item_collector_5", "title": "アイテムコレクター","description": "アイテムを累計5個取得する",         "scoreReward": 800.0,  "kind": "progress", "metric": "itemGetCount",      "targetValue": 5.0,   "unit": "個", "rarity": "Rare" },
+        { "id": "survive_60s",      "title": "氷原のサバイバー", "description": "1回のプレイで60秒間生き残る",       "scoreReward": 500.0,  "kind": "progress", "metric": "playTime",          "targetValue": 60.0,  "unit": "秒", "rarity": "Common" },
+        { "id": "survive_120s",     "title": "不屈の鉄人",       "description": "1回のプレイで120秒間生き残る",      "scoreReward": 1200.0, "kind": "progress", "metric": "playTime",          "targetValue": 120.0, "unit": "秒", "rarity": "Rare" },
+
+        { "id": "boss_encounter", "title": "氷雪の王と対峙",       "description": "ボス戦に突入する",             "scoreReward": 500.0,  "kind": "condition", "metric": "isBossBattle",    "rarity": "Rare" },
+        { "id": "boss_reflect_1", "title": "カウンターストライク", "description": "ボス戦で魚を1回跳ね返す",      "scoreReward": 400.0,  "kind": "progress",  "metric": "bossReflectCount","targetValue": 1.0, "unit": "回", "rarity": "Common" },
+        { "id": "boss_reflect_5", "title": "反射の達人",           "description": "ボス戦で魚を累計5回跳ね返す",  "scoreReward": 1200.0, "kind": "progress",  "metric": "bossReflectCount","targetValue": 5.0, "unit": "回", "rarity": "Rare" },
+        { "id": "boss_defeat",    "title": "アイスキング討伐！",   "description": "ボスを撃破する",               "scoreReward": 3000.0, "kind": "condition", "metric": "isBossDefeated",  "rarity": "SuperRare" },
+
+        { "id": "secret_zenjin_mitou", "title": "前人未踏", "description": "走行距離ランキングで1位に到達する", "scoreReward": 0.0, "kind": "condition", "metric": "isDistanceFirstPlace", "rarity": "Secret" }
+    ]
+}

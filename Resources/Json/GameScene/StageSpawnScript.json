@@ -1,0 +1,161 @@
+{
+    "useScriptedWaves": true,
+    "scriptedWaveChance": 0.85,
+    "spawnRules": {
+        "spawnY": {
+            "low": 2.5,
+            "high": 4.6,
+            "wall": 3.5,
+            "guideFloor": 2.0,
+            "item": 2.5
+        },
+        "itemSpawnZOffset": -5.0,
+        "maxConsecutiveNoSpawn": 1,
+        "laneChangeHorizonZ": 45.0,
+        "clearObstacleSafeDistance": 15.0,
+        "resetSpawnLeadDistance": 3.0,
+        "oneLaneBonusChancePercent": 25,
+        "oneLaneSafeLeadMinDistance": 25.0,
+        "itemInitialCooldowns": {
+            "bonus": 0.0,
+            "barrier": 0.0,
+            "clear": 0.0,
+            "camera": 10.0,
+            "boss": 20.0
+        }
+    },
+    "oneLaneSequence": [
+        { "type": "Low",   "spacingScale": 1.0 },
+        { "type": "High",  "spacingScale": 1.0 },
+        { "type": "Bonus", "spacingScale": 0.9 },
+        { "type": "Low",   "spacingScale": 1.0 },
+        { "type": "High",  "spacingScale": 1.0 },
+        { "type": "Low",   "spacingScale": 1.1 }
+    ],
+    "threeLaneWaves": [
+        {
+            "id": "intro_center_jump",
+            "name": "中央ジャンプ入門",
+            "weight": 1.4,
+            "minDistance": 0.0,
+            "maxDistance": 600.0,
+            "allowMirror": false,
+            "rows": [
+                { "zOffset": 0.0, "lanes": ["None", "Low", "None"] }
+            ]
+        },
+        {
+            "id": "intro_center_slide",
+            "name": "中央スライディング入門",
+            "weight": 1.4,
+            "minDistance": 0.0,
+            "maxDistance": 600.0,
+            "allowMirror": false,
+            "rows": [
+                { "zOffset": 0.0, "lanes": ["None", "High", "None"] }
+            ]
+        },
+        {
+            "id": "side_wall_corridor",
+            "name": "氷壁サイドゲート",
+            "weight": 1.5,
+            "minDistance": 0.0,
+            "maxDistance": 0.0,
+            "allowMirror": true,
+            "rows": [
+                { "zOffset": 0.0, "lanes": ["Wall", "None", "Wall"] }
+            ]
+        },
+        {
+            "id": "double_wall_escape",
+            "name": "2レーン氷壁封鎖",
+            "weight": 1.5,
+            "minDistance": 0.0,
+            "maxDistance": 0.0,
+            "allowMirror": true,
+            "rows": [
+                { "zOffset": 0.0, "lanes": ["Wall", "Wall", "None"] }
+            ]
+        },
+        {
+            "id": "triple_jump_line",
+            "name": "全レーン一斉ジャンプ",
+            "weight": 1.3,
+            "minDistance": 80.0,
+            "maxDistance": 0.0,
+            "allowMirror": false,
+            "rows": [
+                { "zOffset": 0.0, "lanes": ["Low", "Low", "Low"] }
+            ]
+        },
+        {
+            "id": "triple_slide_line",
+            "name": "全レーン一斉スライディング",
+            "weight": 1.3,
+            "minDistance": 80.0,
+            "maxDistance": 0.0,
+            "allowMirror": false,
+            "rows": [
+                { "zOffset": 0.0, "lanes": ["High", "High", "High"] }
+            ]
+        },
+        {
+            "id": "mixed_choice_tri",
+            "name": "3択アクション分岐",
+            "weight": 1.6,
+            "minDistance": 120.0,
+            "maxDistance": 0.0,
+            "allowMirror": true,
+            "rows": [
+                { "zOffset": 0.0, "lanes": ["Low", "Wall", "High"] }
+            ]
+        },
+        {
+            "id": "bonus_risk_gate",
+            "name": "雪だるまボーナス誘惑",
+            "weight": 1.2,
+            "minDistance": 100.0,
+            "maxDistance": 0.0,
+            "allowMirror": true,
+            "rows": [
+                { "zOffset": 0.0, "lanes": ["Wall", "Bonus", "Low"] }
+            ]
+        },
+        {
+            "id": "slalom_walls",
+            "name": "連続スラローム氷壁",
+            "weight": 1.3,
+            "minDistance": 250.0,
+            "maxDistance": 0.0,
+            "allowMirror": true,
+            "rows": [
+                { "zOffset": 0.0, "intervalSteps": 0.0, "lanes": ["Wall", "Wall", "None"] },
+                { "zOffset": 0.0, "intervalSteps": 1.0, "lanes": ["None", "Wall", "Wall"] }
+            ]
+        },
+        {
+            "id": "jump_then_slide",
+            "name": "ジャンプ→スライド連続コンボ",
+            "weight": 1.2,
+            "minDistance": 350.0,
+            "maxDistance": 0.0,
+            "allowMirror": false,
+            "rows": [
+                { "zOffset": 0.0, "intervalSteps": 0.0, "lanes": ["Low", "Low", "Low"] },
+                { "zOffset": 0.0, "intervalSteps": 1.15, "lanes": ["High", "High", "High"] }
+            ]
+        },
+        {
+            "id": "high_speed_gauntlet",
+            "name": "上級・氷原ガントレット",
+            "weight": 1.1,
+            "minDistance": 700.0,
+            "maxDistance": 0.0,
+            "allowMirror": true,
+            "rows": [
+                { "zOffset": 0.0, "intervalSteps": 0.0, "lanes": ["Wall", "Low", "Wall"] },
+                { "zOffset": 0.0, "intervalSteps": 1.1, "lanes": ["High", "Wall", "Bonus"] }
+            ]
+        }
+    ]
+}

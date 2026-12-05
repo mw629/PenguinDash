@@ -185,7 +185,9 @@ if %ERRORLEVEL% LSS 8 exit /b 0</Command>
     <ClCompile Include="Game\GameScene\Entity\Player.cpp" />
     <ClCompile Include="Game\GameScene\Entity\Collision.cpp" />
     <ClCompile Include="Game\GameScene\Entity\Obstacle.cpp" />
+    <ClCompile Include="Game\GameScene\Stage\LevelDataLoader.cpp" />
     <ClCompile Include="Game\GameScene\Stage\StageSettings.cpp" />
+    <ClCompile Include="Game\GameScene\Stage\StageSpawnScript.cpp" />
     <ClCompile Include="MatchaEngine\GameObjects\Object\3d\Cylinder.cpp" />
     <ClCompile Include="Game\GameApplication.cpp" />
     <ClCompile Include="MatchaEngine\GameObjects\Object\3d\Cube.cpp" />
@@ -326,7 +328,9 @@ if %ERRORLEVEL% LSS 8 exit /b 0</Command>
     <ClInclude Include="Game\GameScene\Entity\Player.h" />
     <ClInclude Include="Game\GameScene\Entity\Collision.h" />
     <ClInclude Include="Game\GameScene\Entity\Obstacle.h" />
+    <ClInclude Include="Game\GameScene\Stage\LevelDataLoader.h" />
     <ClInclude Include="Game\GameScene\Stage\StageSettings.h" />
+    <ClInclude Include="Game\GameScene\Stage\StageSpawnScript.h" />
     <ClInclude Include="MatchaEngine\GameObjects\Object\3d\Cylinder.h" />
     <ClInclude Include="Game\GameApplication.h" />
     <ClInclude Include="MatchaEngine\GameObjects\Object\3d\Cube.h" />

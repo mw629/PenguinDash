@@ -1,0 +1,70 @@
+{
+    "profiles": {
+        "low": {
+            "collisionSize": [1.5, 1.0, 1.0],
+            "scale": [1.404, 1.565, 1.502],
+            "rotate": [0.0, 1.5707963, 0.0]
+        },
+        "high": {
+            "collisionSize": [1.5, 3.0, 1.0],
+            "scale": [3.021, 3.195, 1.566],
+            "rotate": [0.0, 1.5707963, 0.0]
+        },
+        "wall": {
+            "collisionSize": [1.5, 3.0, 1.0],
+            "scale": [1.497, 3.886, 3.135],
+            "rotate": [0.0, 0.0, 0.0]
+        },
+        "bonus": {
+            "collisionSize": [1.0, 1.0, 1.0],
+            "scale": [1.0, 1.0, 1.0],
+            "rotate": [0.0, 3.1415927, 0.0]
+        },
+        "guideFloor": {
+            "collisionSize": [2.0, 0.5, 2.0],
+            "scale": [2.0, 0.1, 10.0],
+            "rotate": [0.0, 0.0, 0.0]
+        },
+        "itemBillboardSmall": {
+            "collisionSize": [1.0, 1.0, 1.0],
+            "scale": [0.8, 0.8, 1.0],
+            "rotate": [0.0, 0.0, 0.0]
+        },
+        "bossItem": {
+            "collisionSize": [1.5, 1.5, 1.5],
+            "scale": [1.1, 1.1, 1.0],
+            "rotate": [0.0, 0.0, 0.0]
+        },
+        "bossAttack": {
+            "collisionSize": [1.6, 2.0, 1.6],
+            "scale": [0.016, 0.016, 0.016],
+            "rotate": [0.0, 0.0, 0.0]
+        },
+        "bossAttackReflectable": {
+            "collisionSize": [1.6, 2.0, 2.5],
+            "scale": [0.025, 0.025, 0.025],
+            "rotate": [0.0, 0.0, 0.0]
+        }
+    },
+    "colors": {
+        "wallColor": [1.0, 1.0, 1.0, 0.6],
+        "guideFloorColor": [0.0, 1.0, 1.0, 0.5]
+    },
+    "physics": {
+        "gravity": 0.015,
+        "itemSpawnHeightOffset": 0.5,
+        "itemBobbingSpeed": 0.05,
+        "itemBobbingAmplitude": 0.15,
+        "itemBobbingPhaseMultiplier": 2.0,
+        "blowAwayInitialVelocityY": 0.6,
+        "blowAwayInitialVelocityZ": -0.8,
+        "blowAwayRandRangeX": 0.4,
+        "blowAwayAngularVelocity": [-0.15, 0.1, 0.05],
+        "reflectAngularVelocity": [-0.35, 0.25, 0.15],
+        "blowAwayCameraZThreshold": -13.0,
+        "blowAwayDespawnYThreshold": -20.0,
+        "playerObstacleDespawnZ": -100.0,
+        "bossAttackDespawnZ": 20.0,
+        "barrierForceToCenterFrames": 30.0
+    }
+}

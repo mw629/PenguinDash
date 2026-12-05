@@ -37,10 +37,18 @@ public:
   AchievementManager();
   ~AchievementManager() = default;
 
+  static constexpr const char *kDefaultAchievementsFilePath =
+      "Resources/Json/GameScene/Achievements.json";
+
   /// <summary>
-  /// 初期化（初期実績セットを登録）
+  /// 初期化（外部JSONから実績セットを読み込み、失敗時はデフォルト実績を登録）
   /// </summary>
   void Initialize();
+
+  /// <summary>
+  /// 実績定義を外部JSONファイルから読み込む
+  /// </summary>
+  bool LoadFromJson(const std::string &filePath = kDefaultAchievementsFilePath);
 
   /// <summary>
   /// 実績の追加（独自派生クラスを直接渡す場合）

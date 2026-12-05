@@ -1,0 +1,170 @@
+{
+    "name": "scene",
+    "coordinateSystem": "blender",
+    "objects": [
+        {
+            "type": "MESH",
+            "name": "BgIceberg_Left_01",
+            "file_name": "DriftIce/DriftIce.obj",
+            "transform": {
+                "translation": [-26.0, 40.0, 1.2],
+                "rotation": [0.0, 0.0, 22.0],
+                "scaling": [6.5, 6.5, 4.2]
+            },
+            "matcha": {
+                "scrollWithStage": true,
+                "loopStartZ": -210.0,
+                "loopLength": 370.0,
+                "floatOnWater": true,
+                "waterHeightOffset": 0.6,
+                "bobbingAmplitude": 0.14,
+                "bobbingSpeed": 0.55,
+                "spinSpeed": 0.02
+            },
+            "children": [
+                {
+                    "type": "MESH",
+                    "name": "BgSnowman_Left_01",
+                    "file_name": "StylizedSnowman/StylizedSnowman.obj",
+                    "transform": {
+                        "translation": [0.0, 0.0, 2.2],
+                        "rotation": [0.0, 0.0, -70.0],
+                        "scaling": [1.8, 1.8, 1.8]
+                    },
+                    "matcha": {
+                        "scrollWithStage": true,
+                        "loopStartZ": -210.0,
+                        "loopLength": 370.0,
+                        "floatOnWater": true,
+                        "waterHeightOffset": 2.5,
+                        "bobbingAmplitude": 0.14,
+                        "bobbingSpeed": 0.55,
+                        "spinSpeed": 0.0
+                    }
+                }
+            ]
+        },
+        {
+            "type": "MESH",
+            "name": "BgIceberg_Right_01",
+            "file_name": "DriftIce/DriftIce.obj",
+            "transform": {
+                "translation": [28.0, 110.0, 1.4],
+                "rotation": [0.0, 0.0, -35.0],
+                "scaling": [7.5, 7.0, 4.8]
+            },
+            "matcha": {
+                "scrollWithStage": true,
+                "loopStartZ": -210.0,
+                "loopLength": 370.0,
+                "floatOnWater": true,
+                "waterHeightOffset": 0.7,
+                "bobbingAmplitude": 0.12,
+                "bobbingSpeed": 0.48,
+                "spinSpeed": -0.015
+            }
+        },
+        {
+            "type": "MESH",
+            "name": "BgIceberg_Left_02",
+            "file_name": "DriftIce/DriftIce.obj",
+            "transform": {
+                "translation": [-34.0, 155.0, 1.5],
+                "rotation": [0.0, 0.0, 115.0],
+                "scaling": [8.0, 7.5, 5.2]
+            },
+            "matcha": {
+                "scrollWithStage": true,
+                "loopStartZ": -210.0,
+                "loopLength": 370.0,
+                "floatOnWater": true,
+                "waterHeightOffset": 0.8,
+                "bobbingAmplitude": 0.10,
+                "bobbingSpeed": 0.45,
+                "spinSpeed": 0.01
+            }
+        },
+        {
+            "type": "MESH",
+            "name": "BgIceberg_Right_02",
+            "file_name": "DriftIce/DriftIce.obj",
+            "transform": {
+                "translation": [22.0, -45.0, 1.0],
+                "rotation": [0.0, 0.0, 50.0],
+                "scaling": [5.8, 6.2, 3.8]
+            },
+            "matcha": {
+                "scrollWithStage": true,
+                "loopStartZ": -210.0,
+                "loopLength": 370.0,
+                "floatOnWater": true,
+                "waterHeightOffset": 0.55,
+                "bobbingAmplitude": 0.15,
+                "bobbingSpeed": 0.62,
+                "spinSpeed": 0.025
+            },
+            "children": [
+                {
+                    "type": "MESH",
+                    "name": "BgBabySeal_Right_02",
+                    "file_name": "BabySeal/BabySeal.obj",
+                    "transform": {
+                        "translation": [0.5, 0.0, 1.8],
+                        "rotation": [0.0, 0.0, 90.0],
+                        "scaling": [2.2, 2.2, 1.2]
+                    },
+                    "matcha": {
+                        "scrollWithStage": true,
+                        "loopStartZ": -210.0,
+                        "loopLength": 370.0,
+                        "floatOnWater": true,
+                        "waterHeightOffset": 2.0,
+                        "bobbingAmplitude": 0.15,
+                        "bobbingSpeed": 0.62,
+                        "spinSpeed": 1.2
+                    }
+                }
+            ]
+        },
+        {
+            "type": "MESH",
+            "name": "BgIceberg_Left_03",
+            "file_name": "DriftIce/DriftIce.obj",
+            "transform": {
+                "translation": [-23.0, -125.0, 1.1],
+                "rotation": [0.0, 0.0, -80.0],
+                "scaling": [6.2, 5.5, 4.0]
+            },
+            "matcha": {
+                "scrollWithStage": true,
+                "loopStartZ": -210.0,
+                "loopLength": 370.0,
+                "floatOnWater": true,
+                "waterHeightOffset": 0.5,
+                "bobbingAmplitude": 0.13,
+                "bobbingSpeed": 0.58,
+                "spinSpeed": -0.02
+            }
+        },
+        {
+            "type": "MESH",
+            "name": "BgIceberg_Right_03",
+            "file_name": "DriftIce/DriftIce.obj",
+            "transform": {
+                "translation": [36.0, -160.0, 1.6],
+                "rotation": [0.0, 0.0, 145.0],
+                "scaling": [8.5, 8.0, 5.6]
+            },
+            "matcha": {
+                "scrollWithStage": true,
+                "loopStartZ": -210.0,
+                "loopLength": 370.0,
+                "floatOnWater": true,
+                "waterHeightOffset": 0.85,
+                "bobbingAmplitude": 0.11,
+                "bobbingSpeed": 0.42,
+                "spinSpeed": 0.012
+            }
+        }
+    ]
+}

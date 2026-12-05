@@ -1,0 +1,111 @@
+{
+    "road": {
+        "chunkLength": 10.0,
+        "chunkHeight": 50.0,
+        "chunkDepthScale": 10.1,
+        "roadTopY": 2.0,
+        "fallInitialSpeed": 2.0,
+        "fallGravity": 35.0,
+        "fallDelayPerMeter": 0.012,
+        "fallDespawnDrop": 60.0,
+        "texturePath": "Resources/Model/Ground/Ground.png"
+    },
+    "assets": {
+        "waterTexturePath": "Resources/Texture/white64x64.png",
+        "planeModelDir": "Resources/Model/obj",
+        "planeModelFile": "ocean_plane.obj",
+        "driftIceModelDir": "Resources/Model/DriftIce",
+        "driftIceModelFile": "DriftIce.obj",
+        "babySealModelDir": "Resources/Model/BabySeal",
+        "babySealModelFile": "BabySeal.obj"
+    },
+    "ocean": {
+        "waterColor": [0.15, 0.55, 0.85, 0.9],
+        "waves": [
+            { "dir": [1.0, 0.25],   "amplitude": 0.60, "wavelength": 20.0, "speed": 1.2 },
+            { "dir": [-0.35, 0.93], "amplitude": 0.35, "wavelength": 11.0, "speed": 1.4 },
+            { "dir": [0.80, -0.60], "amplitude": 0.18, "wavelength": 5.5,  "speed": 1.8 },
+            { "dir": [-0.50, -0.86],"amplitude": 0.08, "wavelength": 2.2,  "speed": 2.4 }
+        ]
+    },
+    "driftIceGenerator": {
+        "count": 72,
+        "babySealChancePercent": 15,
+        "flowSpeedWhenStopped": 0.20,
+        "clearanceMargin": 1.5,
+        "roadSafeMargin": 1.0,
+        "outerSpreadRange": 30.0,
+        "respawnSafeDistance": 15.0,
+        "driftBaseAmount": 0.2,
+        "driftRangeAmount": 0.6,
+        "driftBaseSpeed": 0.3,
+        "driftRangeSpeed": 0.6,
+        "driftVelocityXRange": 0.12,
+        "rotSpeedBase": 0.04,
+        "rotSpeedRange": 0.12,
+        "bobbingBaseSpeed": 0.5,
+        "bobbingRangeSpeed": 0.8,
+        "bobbingBaseAmount": 0.05,
+        "bobbingRangeAmount": 0.07,
+        "rollPitchBaseMultiplier": 0.012,
+        "rollPitchRangeMultiplier": 0.018,
+        "sealSpinVariationBase": 0.85,
+        "sealSpinVariationRange": 0.31,
+        "maxLocalWaveTilt": 0.22,
+        "minSafeAboveWater": 0.40,
+        "safeAboveWaterHeightRatio": 0.6,
+        "sizeCategories": [
+            {
+                "name": "Small",
+                "maxChance": 45,
+                "baseWidth": 1.2,
+                "widthRange": 1.1,
+                "baseDepth": 1.2,
+                "depthRange": 1.3,
+                "baseHeight": 0.60,
+                "heightRange": 0.31,
+                "baseFloat": 0.20,
+                "floatRange": 0.11
+            },
+            {
+                "name": "Medium",
+                "maxChance": 80,
+                "baseWidth": 2.2,
+                "widthRange": 1.7,
+                "baseDepth": 2.2,
+                "depthRange": 2.1,
+                "baseHeight": 0.90,
+                "heightRange": 0.41,
+                "baseFloat": 0.25,
+                "floatRange": 0.16
+            },
+            {
+                "name": "Large",
+                "maxChance": 100,
+                "baseWidth": 3.5,
+                "widthRange": 3.1,
+                "baseDepth": 3.5,
+                "depthRange": 3.6,
+                "baseHeight": 1.20,
+                "heightRange": 0.61,
+                "baseFloat": 0.30,
+                "floatRange": 0.21
+            }
+        ],
+        "babySealSpec": {
+            "maxChance": 100,
+            "baseWidth": 2.0,
+            "widthRange": 1.2,
+            "baseDepth": 2.0,
+            "depthRange": 1.4,
+            "baseHeight": 0.90,
+            "heightRange": 0.41,
+            "baseFloat": 0.25,
+            "floatRange": 0.15
+        }
+    },
+    "blenderSceneFiles": [
+        "Resources/Json/Stage/BlenderStageProps.json"
+    ],
+    "placedObjects": []
+}

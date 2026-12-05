@@ -19,7 +19,23 @@ private:
 private:
   std::unique_ptr<Model> model_ = std::make_unique<Model>();
   bool lightingEnabled_ = true;
+  int maxHP_ = kMaxHP;
   int hp_ = kMaxHP;
+  float damageFlashDuration_ = kDamageFlashDuration;
+  Vector4 damageColor_ = kDamageColor;
+  Vector3 defaultStartPos_ = kDefaultStartPos;
+  Vector3 defaultTargetPos_ = kDefaultTargetPos;
+  Vector3 defaultScale_ = kDefaultBossScale;
+
+  // ステート演出パラメータ（外部JSON調整対応）
+  float appearanceDuration_ = 2.0f;
+  float appearanceMaxShake_ = 2.0f;
+  float battleAnimSpeed_ = 0.05f;
+  float battleBobbingAmplitude_ = 1.0f;
+  float defeatDuration_ = 3.0f;
+  float defeatSinkSpeed_ = 0.1f;
+  float victoryRiseSpeed_ = 0.1f;
+
   bool isHit_ = false;
   float hitTimer_ = 0.0f;
   std::unique_ptr<IBossState> currentState_;
@@ -107,9 +123,41 @@ public:
   int GetHP() const { return hp_; }
 
   /// <summary>
-  /// 最大HPを取得
+  /// 最大HPを取得・設定
   /// </summary>
-  int GetMaxHP() const { return kMaxHP; }
+  int GetMaxHP() const { return maxHP_; }
+  void SetMaxHP(int maxHp) {
+    maxHP_ = (maxHp > 0) ? maxHp : 1;
+    if (hp_ > maxHP_) {
+      hp_ = maxHP_;
+    }
+  }
+
+  void SetDamageFlashDuration(float d) { damageFlashDuration_ = d; }
+  float GetDamageFlashDuration() const { return damageFlashDuration_; }
+  void SetDamageColor(const Vector4 &c) { damageColor_ = c; }
+  const Vector4 &GetDamageColor() const { return damageColor_; }
+  void SetDefaultStartPos(const Vector3 &p) { defaultStartPos_ = p; }
+  const Vector3 &GetDefaultStartPos() const { return defaultStartPos_; }
+  void SetDefaultTargetPos(const Vector3 &p) { defaultTargetPos_ = p; }
+  const Vector3 &GetDefaultTargetPos() const { return defaultTargetPos_; }
+  void SetDefaultScale(const Vector3 &s) { defaultScale_ = s; }
+  const Vector3 &GetDefaultScale() const { return defaultScale_; }
+
+  float GetAppearanceDuration() const { return appearanceDuration_; }
+  void SetAppearanceDuration(float v) { appearanceDuration_ = (v > 0.1f) ? v : 0.1f; }
+  float GetAppearanceMaxShake() const { return appearanceMaxShake_; }
+  void SetAppearanceMaxShake(float v) { appearanceMaxShake_ = v; }
+  float GetBattleAnimSpeed() const { return battleAnimSpeed_; }
+  void SetBattleAnimSpeed(float v) { battleAnimSpeed_ = v; }
+  float GetBattleBobbingAmplitude() const { return battleBobbingAmplitude_; }
+  void SetBattleBobbingAmplitude(float v) { battleBobbingAmplitude_ = v; }
+  float GetDefeatDuration() const { return defeatDuration_; }
+  void SetDefeatDuration(float v) { defeatDuration_ = (v > 0.1f) ? v : 0.1f; }
+  float GetDefeatSinkSpeed() const { return defeatSinkSpeed_; }
+  void SetDefeatSinkSpeed(float v) { defeatSinkSpeed_ = v; }
+  float GetVictoryRiseSpeed() const { return victoryRiseSpeed_; }
+  void SetVictoryRiseSpeed(float v) { victoryRiseSpeed_ = v; }
 
   /// <summary>
   /// 現在のボスステートを取得

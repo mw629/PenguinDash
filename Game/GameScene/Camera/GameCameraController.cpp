@@ -187,7 +187,7 @@ void GameCameraController::UpdateTransition(
 
   cameraTransform_.translate = Lerp(startCameraTransform_.translate,
                                     targetCameraTransform_.translate, easeT);
-  cameraTransform_.translate.y += std::sin(easeT * kPi) * kTransitionArcHeight;
+  cameraTransform_.translate.y += std::sin(easeT * kPi) * transitionArcHeight_;
 
   cameraTransform_.rotate =
       Lerp(startCameraTransform_.rotate, targetCameraTransform_.rotate, easeT);

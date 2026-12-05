@@ -10,6 +10,127 @@
 #include "Player.h"
 #include "Resource/AssetManager.h"
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+
+Obstacle::SharedObstacleParams Obstacle::s_params_{};
+
+bool Obstacle::LoadParamsFromJson(const std::string &filePath) {
+  try {
+    if (!std::filesystem::exists(filePath)) {
+      return false;
+    }
+    std::ifstream ifs(filePath);
+    if (!ifs.is_open()) {
+      return false;
+    }
+    nlohmann::json root;
+    ifs >> root;
+    ifs.close();
+
+    auto readVec3 = [](const nlohmann::json &j, const Vector3 &fb) -> Vector3 {
+      if (j.is_array() && j.size() >= 3 && j[0].is_number() &&
+          j[1].is_number() && j[2].is_number()) {
+        return {j[0].get<float>(), j[1].get<float>(), j[2].get<float>()};
+      }
+      return fb;
+    };
+    auto readVec4 = [](const nlohmann::json &j, const Vector4 &fb) -> Vector4 {
+      if (j.is_array() && j.size() >= 4 && j[0].is_number() &&
+          j[1].is_number() && j[2].is_number() && j[3].is_number()) {
+        return {j[0].get<float>(), j[1].get<float>(), j[2].get<float>(),
+                j[3].get<float>()};
+      }
+      return fb;
+    };
+    auto loadProfile = [&](const nlohmann::json &profiles, const char *key,
+                           ObstacleProfile &dst) {
+      if (profiles.contains(key) && profiles[key].is_object()) {
+        const auto &p = profiles[key];
+        if (p.contains("collisionSize"))
+          dst.collisionSize = readVec3(p["collisionSize"], dst.collisionSize);
+        if (p.contains("scale"))
+          dst.scale = readVec3(p["scale"], dst.scale);
+        if (p.contains("rotate"))
+          dst.rotate = readVec3(p["rotate"], dst.rotate);
+      }
+    };
+
+    if (root.contains("profiles") && root["profiles"].is_object()) {
+      const auto &pr = root["profiles"];
+      loadProfile(pr, "low", s_params_.profileLow);
+      loadProfile(pr, "high", s_params_.profileHigh);
+      loadProfile(pr, "wall", s_params_.profileWall);
+      loadProfile(pr, "bonus", s_params_.profileBonus);
+      loadProfile(pr, "guideFloor", s_params_.profileGuideFloor);
+      loadProfile(pr, "itemBillboardSmall", s_params_.profileItemBillboardSmall);
+      loadProfile(pr, "bossItem", s_params_.profileBossItem);
+      loadProfile(pr, "bossAttack", s_params_.profileBossAttack);
+      loadProfile(pr, "bossAttackReflectable",
+                  s_params_.profileBossAttackReflectable);
+    }
+
+    if (root.contains("colors") && root["colors"].is_object()) {
+      const auto &c = root["colors"];
+      if (c.contains("wallColor"))
+        s_params_.wallColor = readVec4(c["wallColor"], s_params_.wallColor);
+      if (c.contains("guideFloorColor"))
+        s_params_.guideFloorColor =
+            readVec4(c["guideFloorColor"], s_params_.guideFloorColor);
+    }
+
+    if (root.contains("physics") && root["physics"].is_object()) {
+      const auto &ph = root["physics"];
+      if (ph.contains("gravity"))
+        s_params_.gravity = ph["gravity"].get<float>();
+      if (ph.contains("itemSpawnHeightOffset"))
+        s_params_.itemSpawnHeightOffset =
+            ph["itemSpawnHeightOffset"].get<float>();
+      if (ph.contains("itemBobbingSpeed"))
+        s_params_.itemBobbingSpeed = ph["itemBobbingSpeed"].get<float>();
+      if (ph.contains("itemBobbingAmplitude"))
+        s_params_.itemBobbingAmplitude = ph["itemBobbingAmplitude"].get<float>();
+      if (ph.contains("itemBobbingPhaseMultiplier"))
+        s_params_.itemBobbingPhaseMultiplier =
+            ph["itemBobbingPhaseMultiplier"].get<float>();
+      if (ph.contains("blowAwayInitialVelocityY"))
+        s_params_.blowAwayInitialVelocityY =
+            ph["blowAwayInitialVelocityY"].get<float>();
+      if (ph.contains("blowAwayInitialVelocityZ"))
+        s_params_.blowAwayInitialVelocityZ =
+            ph["blowAwayInitialVelocityZ"].get<float>();
+      if (ph.contains("blowAwayRandRangeX"))
+        s_params_.blowAwayRandRangeX = ph["blowAwayRandRangeX"].get<float>();
+      if (ph.contains("blowAwayAngularVelocity"))
+        s_params_.blowAwayAngularVelocity =
+            readVec3(ph["blowAwayAngularVelocity"],
+                     s_params_.blowAwayAngularVelocity);
+      if (ph.contains("reflectAngularVelocity"))
+        s_params_.reflectAngularVelocity =
+            readVec3(ph["reflectAngularVelocity"],
+                     s_params_.reflectAngularVelocity);
+      if (ph.contains("blowAwayCameraZThreshold"))
+        s_params_.blowAwayCameraZThreshold =
+            ph["blowAwayCameraZThreshold"].get<float>();
+      if (ph.contains("blowAwayDespawnYThreshold"))
+        s_params_.blowAwayDespawnYThreshold =
+            ph["blowAwayDespawnYThreshold"].get<float>();
+      if (ph.contains("playerObstacleDespawnZ"))
+        s_params_.playerObstacleDespawnZ =
+            ph["playerObstacleDespawnZ"].get<float>();
+      if (ph.contains("bossAttackDespawnZ"))
+        s_params_.bossAttackDespawnZ = ph["bossAttackDespawnZ"].get<float>();
+      if (ph.contains("barrierForceToCenterFrames"))
+        s_params_.barrierForceToCenterFrames =
+            ph["barrierForceToCenterFrames"].get<float>();
+    }
+
+    return true;
+  } catch (const std::exception &) {
+    return false;
+  }
+}
 
 // =========================================================================
 // IObstacleBehavior 基底実装および具象ビヘイビアクラス群
@@ -26,7 +147,7 @@ void IObstacleBehavior::OnSpawn(Obstacle &obs, float x, float y,
 void IObstacleBehavior::UpdateScroll(Obstacle &obs, float scrollSpeed) const {
   // 通常は手前にスクロール
   obs.transform_.translate.z -= scrollSpeed;
-  if (obs.transform_.translate.z < Obstacle::kPlayerObstacleDespawnZ) {
+  if (obs.transform_.translate.z < Obstacle::s_params_.playerObstacleDespawnZ) {
     obs.isActive_ = false;
   }
 }
@@ -80,7 +201,7 @@ public:
   Vector4 GetDebugTypeColor() const override { return {0.2f, 1.0f, 0.3f, 1.0f}; }
   bool IsTripOnHit() const override { return true; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.lowModel_.get(), Obstacle::kProfileLow, true);
+    obs.ApplyProfile(obs.lowModel_.get(), Obstacle::s_params_.profileLow, true);
   }
 };
 
@@ -91,7 +212,7 @@ public:
   bool CanRollUnder() const override { return true; }
   bool IsLargeObstacle() const override { return true; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.highModel_.get(), Obstacle::kProfileHigh, true);
+    obs.ApplyProfile(obs.highModel_.get(), Obstacle::s_params_.profileHigh, true);
   }
 };
 
@@ -102,8 +223,8 @@ public:
   bool RequiresLaneChangeToAvoid() const override { return true; }
   bool IsLargeObstacle() const override { return true; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.wallModel_.get(), Obstacle::kProfileWall, true,
-                     {1.0f, 1.0f, 1.0f, 0.6f});
+    obs.ApplyProfile(obs.wallModel_.get(), Obstacle::s_params_.profileWall, true,
+                     Obstacle::s_params_.wallColor);
   }
 };
 
@@ -113,7 +234,7 @@ public:
   Vector4 GetDebugTypeColor() const override { return {0.9f, 0.4f, 1.0f, 1.0f}; }
   bool UsesBottomOriginOffset() const override { return true; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.bonusModel_.get(), Obstacle::kProfileBonus, true);
+    obs.ApplyProfile(obs.bonusModel_.get(), Obstacle::s_params_.profileBonus, true);
   }
   bool OnPlayerCollision(Obstacle &obs, GameScene *scene,
                          Player * /*player*/) const override {
@@ -138,15 +259,15 @@ public:
   const char *GetDebugTypeName() const override { return "Guide (誘導床)"; }
   Vector4 GetDebugTypeColor() const override { return {0.0f, 0.8f, 1.0f, 1.0f}; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.itemModel_.get(), Obstacle::kProfileGuideFloor, false);
+    obs.ApplyProfile(obs.itemModel_.get(), Obstacle::s_params_.profileGuideFloor, false);
     if (obs.currentModel_) {
-      obs.currentModel_->GetMaterial()->SetColor(Obstacle::kGuideFloorColor);
+      obs.currentModel_->GetMaterial()->SetColor(Obstacle::s_params_.guideFloorColor);
       obs.currentModel_->SetShader("ObjectShader");
     }
   }
   bool OnPlayerCollision(Obstacle & /*obs*/, GameScene * /*scene*/,
                          Player *player) const override {
-    player->StartForceToCenter(Obstacle::kBarrierForceToCenterFrames);
+    player->StartForceToCenter(Obstacle::s_params_.barrierForceToCenterFrames);
     SoundManager::GetInstance()->PlaySE(SoundManager::SE::Slide);
     return false;
   }
@@ -161,18 +282,18 @@ public:
 
   void OnSpawn(Obstacle &obs, float x, float y, float z) const override {
     IObstacleBehavior::OnSpawn(obs, x, y, z);
-    obs.transform_.translate.y += Obstacle::kItemSpawnHeightOffset;
+    obs.transform_.translate.y += Obstacle::s_params_.itemSpawnHeightOffset;
   }
 
   void ApplyDrawTransform(Obstacle &obs,
                           Transform &drawTransform) const override {
     // ビルボードアイテムの浮遊ボビング演出（上下に優しく揺れる）
-    obs.itemFloatTimer_ += Obstacle::kItemBobbingSpeed;
+    obs.itemFloatTimer_ += Obstacle::s_params_.itemBobbingSpeed;
     drawTransform.translate.y +=
         std::sin(obs.itemFloatTimer_ +
                  obs.transform_.translate.x *
-                     Obstacle::kItemBobbingPhaseMultiplier) *
-        Obstacle::kItemBobbingAmplitude;
+                     Obstacle::s_params_.itemBobbingPhaseMultiplier) *
+        Obstacle::s_params_.itemBobbingAmplitude;
   }
 
   void OnHit(Obstacle &obs) const override {
@@ -187,7 +308,7 @@ public:
   Vector4 GetDebugTypeColor() const override { return {0.3f, 1.0f, 0.6f, 1.0f}; }
   void ApplyAppearance(Obstacle &obs) const override {
     obs.ApplyProfile(obs.oneLaneItemModel_.get(),
-                     Obstacle::kProfileItemBillboardSmall);
+                     Obstacle::s_params_.profileItemBillboardSmall);
   }
   bool OnPlayerCollision(Obstacle &obs, GameScene *scene,
                          Player * /*player*/) const override {
@@ -223,7 +344,7 @@ public:
   Vector4 GetDebugTypeColor() const override { return {0.2f, 0.8f, 1.0f, 1.0f}; }
   void ApplyAppearance(Obstacle &obs) const override {
     obs.ApplyProfile(obs.barrierItemModel_.get(),
-                     Obstacle::kProfileItemBillboardSmall);
+                     Obstacle::s_params_.profileItemBillboardSmall);
   }
   bool OnPlayerCollision(Obstacle &obs, GameScene *scene,
                          Player *player) const override {
@@ -245,7 +366,7 @@ public:
   Vector4 GetDebugTypeColor() const override { return {1.0f, 0.2f, 0.2f, 1.0f}; }
   void ApplyAppearance(Obstacle &obs) const override {
     obs.ApplyProfile(obs.clearItemModel_.get(),
-                     Obstacle::kProfileItemBillboardSmall);
+                     Obstacle::s_params_.profileItemBillboardSmall);
   }
   bool OnPlayerCollision(Obstacle &obs, GameScene *scene,
                          Player * /*player*/) const override {
@@ -281,7 +402,7 @@ public:
   const char *GetDebugTypeName() const override { return "Item: Boss"; }
   Vector4 GetDebugTypeColor() const override { return {1.0f, 0.8f, 0.0f, 1.0f}; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.bossItemModel_.get(), Obstacle::kProfileBossItem);
+    obs.ApplyProfile(obs.bossItemModel_.get(), Obstacle::s_params_.profileBossItem);
   }
   bool OnPlayerCollision(Obstacle &obs, GameScene *scene,
                          Player * /*player*/) const override {
@@ -345,7 +466,7 @@ public:
 
     // ボスの攻撃は奥から手前(+Z方向)へ
     obs.transform_.translate.z += scrollSpeed;
-    if (obs.transform_.translate.z > Obstacle::kBossAttackDespawnZ) {
+    if (obs.transform_.translate.z > Obstacle::s_params_.bossAttackDespawnZ) {
       obs.isActive_ = false;
       obs.isFalling_ = false;
     }
@@ -365,7 +486,7 @@ public:
   bool RequiresLaneChangeToAvoid() const override { return true; }
   bool IsLargeObstacle() const override { return true; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.wallModel_.get(), Obstacle::kProfileWall, true);
+    obs.ApplyProfile(obs.wallModel_.get(), Obstacle::s_params_.profileWall, true);
   }
 };
 
@@ -374,7 +495,7 @@ public:
   bool RequiresLaneChangeToAvoid() const override { return true; }
   void ApplyAppearance(Obstacle &obs) const override {
     obs.ApplyProfile(obs.reflectingAttackModel_.get(),
-                     Obstacle::kProfileBossAttackReflectable, true);
+                     Obstacle::s_params_.profileBossAttackReflectable, true);
   }
 };
 
@@ -382,7 +503,7 @@ class BossAttackLowBehavior final : public BossAttackBehavior {
 public:
   bool IsTripOnHit() const override { return true; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.lowModel_.get(), Obstacle::kProfileLow, true);
+    obs.ApplyProfile(obs.lowModel_.get(), Obstacle::s_params_.profileLow, true);
   }
 };
 
@@ -391,7 +512,7 @@ public:
   bool CanRollUnder() const override { return true; }
   bool IsLargeObstacle() const override { return true; }
   void ApplyAppearance(Obstacle &obs) const override {
-    obs.ApplyProfile(obs.highModel_.get(), Obstacle::kProfileHigh, true);
+    obs.ApplyProfile(obs.highModel_.get(), Obstacle::s_params_.profileHigh, true);
   }
 };
 
@@ -654,20 +775,21 @@ void Obstacle::StageUpdate(Matrix4x4 view, float scrollSpeed) {
     transform_.translate.x += velocity_.x;
     transform_.translate.y += velocity_.y;
     transform_.translate.z += velocity_.z;
-    velocity_.y -= gravity_; // 重力
+    velocity_.y -= s_params_.gravity; // 重力
 
-    transform_.rotate.x += kBlowAwayAngularVelocity.x; // 回転させる
-    transform_.rotate.y += kBlowAwayAngularVelocity.y;
-    transform_.rotate.z += kBlowAwayAngularVelocity.z;
+    transform_.rotate.x += s_params_.blowAwayAngularVelocity.x; // 回転させる
+    transform_.rotate.y += s_params_.blowAwayAngularVelocity.y;
+    transform_.rotate.z += s_params_.blowAwayAngularVelocity.z;
 
     // カメラにぶつかる演出（カメラのZ座標付近に来たら）
-    if (transform_.translate.z < kBlowAwayCameraZThreshold && velocity_.z < 0.0f) {
+    if (transform_.translate.z < s_params_.blowAwayCameraZThreshold &&
+        velocity_.z < 0.0f) {
       velocity_.z = 0.0f;  // 手前に来るのを止める（画面に張り付いたような演出）
       velocity_.y = kBlowAwayStickDropVelocityY; // 下に落ち始める
       velocity_.x = ((float)rand() / RAND_MAX - 0.5f) * kBlowAwayStickRandScaleX; // 横に少しずれる
     }
 
-    if (transform_.translate.y < kBlowAwayDespawnYThreshold) {
+    if (transform_.translate.y < s_params_.blowAwayDespawnYThreshold) {
       isActive_ = false; // 画面外で消す
     }
   } else if (isReflected_) {
@@ -697,9 +819,9 @@ void Obstacle::StageUpdate(Matrix4x4 view, float scrollSpeed) {
     transform_.translate.y = baseY + arcOffset;
 
     // 勢いよく回転させながら飛ぶ
-    transform_.rotate.x += kReflectAngularVelocity.x;
-    transform_.rotate.y += kReflectAngularVelocity.y;
-    transform_.rotate.z += kReflectAngularVelocity.z;
+    transform_.rotate.x += s_params_.reflectAngularVelocity.x;
+    transform_.rotate.y += s_params_.reflectAngularVelocity.y;
+    transform_.rotate.z += s_params_.reflectAngularVelocity.z;
   } else {
     // 種別ごとのスクロール・落下処理へ委譲
     if (behavior_) {
@@ -725,8 +847,10 @@ void Obstacle::OnBlowAway() {
   if (isHit_)
     return;
   // 上と手前(画面方向)に勢いよく飛ぶ
-  float randX = ((float)rand() / RAND_MAX - 0.5f) * kBlowAwayRandRangeX;
-  OnBlowAway({randX, kBlowAwayInitialVelocityY, kBlowAwayInitialVelocityZ});
+  float randX =
+      ((float)rand() / RAND_MAX - 0.5f) * s_params_.blowAwayRandRangeX;
+  OnBlowAway({randX, s_params_.blowAwayInitialVelocityY,
+              s_params_.blowAwayInitialVelocityZ});
 }
 
 void Obstacle::OnBlowAway(const Vector3 &velocity) {

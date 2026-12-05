@@ -61,6 +61,7 @@ private:
   bool isCameraTransitioning_ = false;
   float cameraTransitionTimer_ = 0.0f;
   float cameraTransitionDuration_ = kDefaultTransitionDuration;
+  float transitionArcHeight_ = kTransitionArcHeight;
   Transform startCameraTransform_;
   Transform targetCameraTransform_;
 
@@ -170,6 +171,16 @@ public:
   void SetFollowWeightY(float weight) { followWeightY_ = weight; }
   float GetBankRollMultiplier() const { return bankRollMultiplier_; }
   void SetBankRollMultiplier(float mult) { bankRollMultiplier_ = mult; }
+  float GetTransitionDuration() const { return cameraTransitionDuration_; }
+  void SetTransitionDuration(float d) {
+    cameraTransitionDuration_ = (d > 0.05f) ? d : 0.05f;
+  }
+  float GetTransitionArcHeight() const { return transitionArcHeight_; }
+  void SetTransitionArcHeight(float h) { transitionArcHeight_ = h; }
+  const Vector3 &GetFirstPersonOffset() const { return firstPersonOffset_; }
+  void SetFirstPersonOffset(const Vector3 &offset) {
+    firstPersonOffset_ = offset;
+  }
 
   // =================================================================
   // カメラ演出 (camera_ と gameCamera_ の両方に同時に適用・Game View同期)

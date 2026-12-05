@@ -81,7 +81,7 @@ private:
   bool wasRolling_ = false;
   int lastPlayerLane_ = 0;
 
-  // 定数
+  // 定数（デフォルト値）
   static constexpr Vector3 kDefaultSkyBoxScale = {100.0f, 100.0f, 100.0f};
   static constexpr float kDustGroundThresholdY = 3.01f;
   static constexpr float kStartItemSpawnChance = 0.15f;
@@ -91,6 +91,17 @@ private:
   static constexpr float kResultShatterDuration = 0.75f;
   static constexpr float kHitRumbleDuration = 0.35f;
   static constexpr int kHitRumbleMotorSpeed = 48000;
+
+  // 外部JSONから調整可能なゲームプレイ進行パラメータ
+  float startObstacleClearDistance_ = kStartObstacleClearDistance;
+  float playScrollAcceleration_ = kPlayScrollAcceleration;
+  float startItemSpawnChance_ = kStartItemSpawnChance;
+  float playBaseScrollSpeed_ = kPlayBaseScrollSpeed;
+  float titleBaseScrollSpeed_ = kTitleBaseScrollSpeed;
+  float resultFreezeDuration_ = kResultFreezeDuration;
+  float resultShatterDuration_ = kResultShatterDuration;
+  float hitRumbleDuration_ = kHitRumbleDuration;
+  int hitRumbleMotorSpeed_ = kHitRumbleMotorSpeed;
 
   std::shared_ptr<Cube> skyBox_ = std::make_shared<Cube>();
   int skyBoxTexture_ = -1;
@@ -252,10 +263,16 @@ public:
     return resultTransition_ != ResultTransition::None;
   }
 
-  // JSON設定の保存・読み込み
+  // JSON設定の保存・読み込み・一括リロード
   bool SaveSettingsToJson(const std::string &fileName = "GameSceneSettings");
   bool LoadSettingsFromJson(const std::string &fileName = "GameSceneSettings");
+  void ReloadAllExternalData();
   void ResetSettingsToDefault();
+
+  float GetStartObstacleClearDistance() const {
+    return startObstacleClearDistance_;
+  }
+  float GetPlayScrollAcceleration() const { return playScrollAcceleration_; }
 
 public:
   enum class TitleMenuItem {

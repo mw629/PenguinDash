@@ -25,8 +25,9 @@ void BossAppearanceState::Enter(Boss &boss) {
 
 std::unique_ptr<IBossState> BossAppearanceState::Update(Boss &boss, float dt,
                                                         float speedMultiplier) {
+  const float appearanceDuration = boss.GetAppearanceDuration();
   stateTimer_ += dt * speedMultiplier;
-  float t = stateTimer_ / kAppearanceDuration;
+  float t = stateTimer_ / appearanceDuration;
   if (t > 1.0f) {
     t = 1.0f;
   }
@@ -45,12 +46,12 @@ std::unique_ptr<IBossState> BossAppearanceState::Update(Boss &boss, float dt,
   transform.rotate.y = (1.0f - easeT) * k2Pi;
 
   // 出現演出でシェイクさせる（だんだん揺れが収まる）
-  float shakeIntensity = (1.0f - easeT) * kMaxShakeIntensity;
+  float shakeIntensity = (1.0f - easeT) * boss.GetAppearanceMaxShake();
   transform.translate.x += std::sin(stateTimer_ * kShakeFreqX) * shakeIntensity;
   transform.translate.y += std::cos(stateTimer_ * kShakeFreqY) * shakeIntensity;
   transform.translate.z += std::sin(stateTimer_ * kShakeFreqZ) * shakeIntensity;
 
-  if (stateTimer_ > kAppearanceDuration) {
+  if (stateTimer_ > appearanceDuration) {
     transform.rotate.y = 0.0f;
     boss.SetTransform(transform);
     return std::make_unique<BossBattleState>();
@@ -75,14 +76,14 @@ void BossBattleState::Enter(Boss &boss) {
 std::unique_ptr<IBossState> BossBattleState::Update(Boss &boss, float dt,
                                                     float speedMultiplier) {
   stateTimer_ += dt * speedMultiplier;
-  battleAnimTimer_ += kBattleAnimSpeed * speedMultiplier;
+  battleAnimTimer_ += boss.GetBattleAnimSpeed() * speedMultiplier;
 
   const Vector3 targetPos = boss.GetTargetPos();
   Transform transform = boss.GetTransform();
   transform.translate.x = targetPos.x;
   transform.translate.z = targetPos.z;
   transform.translate.y =
-      targetPos.y + std::sin(battleAnimTimer_) * kBattleBobbingAmplitude;
+      targetPos.y + std::sin(battleAnimTimer_) * boss.GetBattleBobbingAmplitude();
   boss.SetTransform(transform);
   return nullptr;
 }
@@ -103,10 +104,10 @@ std::unique_ptr<IBossState> BossDefeatState::Update(Boss &boss, float dt,
                                                     float speedMultiplier) {
   stateTimer_ += dt * speedMultiplier;
   Transform transform = boss.GetTransform();
-  transform.translate.y -= kSinkSpeed * speedMultiplier;
+  transform.translate.y -= boss.GetDefeatSinkSpeed() * speedMultiplier;
   boss.SetTransform(transform);
 
-  if (stateTimer_ > kDefeatDuration) {
+  if (stateTimer_ > boss.GetDefeatDuration()) {
     boss.SetIsActive(false);
   }
   return nullptr;
@@ -125,7 +126,7 @@ std::unique_ptr<IBossState> BossVictoryState::Update(Boss &boss, float dt,
                                                      float speedMultiplier) {
   stateTimer_ += dt * speedMultiplier;
   Transform transform = boss.GetTransform();
-  transform.translate.y += kRiseSpeed * speedMultiplier;
+  transform.translate.y += boss.GetVictoryRiseSpeed() * speedMultiplier;
   boss.SetTransform(transform);
   return nullptr;
 }

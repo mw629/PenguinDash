@@ -59,8 +59,9 @@ void TitleDirector::StartExit(const Transform &currentCamTransform) {
     return;
 
   countdownMode_ = CountdownMode::TitleExit;
-  prepDuration_ = kTitlePrepDuration;  // 1.0s: カメラ復帰＆障害物クリア待ち
-  totalDuration_ = kTitleExitDuration; // 4.4s: 1.0s + 2.4s(3,2,1) + 1.0s(GO)
+  prepDuration_ = titlePrepDuration_;
+  totalDuration_ =
+      titlePrepDuration_ + 3.0f * countdownStepDuration_ + goDuration_;
   countdownTimer_ = 0.0f;
   lastCountStep_ = -1;
   titleExitStartCamTransform_ = currentCamTransform;
@@ -68,8 +69,9 @@ void TitleDirector::StartExit(const Transform &currentCamTransform) {
 
 void TitleDirector::StartRestartCountdown() {
   countdownMode_ = CountdownMode::Restart;
-  prepDuration_ = kRestartPrepDuration; // 0.6s: 画面切り替え直後にしっかり間を持たせる！
-  totalDuration_ = kRestartDuration;    // 4.15s: 0.6s(準備間) + 2.55s(3,2,1) + 1.0s(GO)
+  prepDuration_ = restartPrepDuration_;
+  totalDuration_ =
+      restartPrepDuration_ + 3.0f * countdownStepDuration_ + goDuration_;
   countdownTimer_ = 0.0f;
   lastCountStep_ = -1; // 準備ディレイ終了後に初めて「3」のSEを鳴らす
 }
@@ -83,7 +85,7 @@ void TitleDirector::UpdateCountdown(float dt) {
   // 準備期間（カメラ復帰中）を引いたアクティブタイマー
   float activeTimer = countdownTimer_ - prepDuration_;
   if (activeTimer >= 0.0f) {
-    int currentStep = static_cast<int>(activeTimer / kCountdownStepDuration);
+    int currentStep = static_cast<int>(activeTimer / countdownStepDuration_);
     if (currentStep != lastCountStep_) {
       struct CountdownStepSe {
         SoundManager::SE se;
@@ -125,8 +127,9 @@ bool TitleDirector::IsExitComplete(StageSettings *stageSettings) const {
     }
   }
 
-  return (!hasActiveObstacles && countdownTimer_ >= kTitleExitDuration) ||
-         (countdownTimer_ >= kTitleExitDuration + kExitTimeoutOffset);
+  const float exitDuration = GetExitDuration();
+  return (!hasActiveObstacles && countdownTimer_ >= exitDuration) ||
+         (countdownTimer_ >= exitDuration + kExitTimeoutOffset);
 }
 
 void TitleDirector::UpdateAutoPilot(Player *player,
@@ -387,12 +390,12 @@ void TitleDirector::DrawCountdown(Draw &draw) {
     return;
 
   // ステップ算出: 0="3", 1="2", 2="1", 3="GO!"
-  int step = static_cast<int>(activeTimer / kCountdownStepDuration);
+  int step = static_cast<int>(activeTimer / countdownStepDuration_);
   if (step > 3)
     step = 3;
-  float stepTimer = activeTimer - step * kCountdownStepDuration;
+  float stepTimer = activeTimer - step * countdownStepDuration_;
   float stepProgress =
-      std::clamp(stepTimer / kCountdownStepDuration, 0.0f, 1.0f);
+      std::clamp(stepTimer / countdownStepDuration_, 0.0f, 1.0f);
 
   // 1. 集中背景演出（中央を引き立てるシネマティックな暗転）
   float bgAlpha = std::clamp(activeTimer * 2.0f, 0.0f, 0.28f);

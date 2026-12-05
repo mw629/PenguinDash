@@ -1,0 +1,115 @@
+{
+    "bossStatus": {
+        "maxHP": 5,
+        "startPos": [-18.0, 20.0, -40.0],
+        "targetPos": [-6.0, 3.0, -2.0],
+        "scale": [5.0, 5.0, 5.0],
+        "damageFlashDuration": 0.5,
+        "damageColor": [2.0, 0.4, 0.4, 1.0],
+        "appearanceDuration": 2.0,
+        "appearanceMaxShake": 2.0,
+        "battleAnimSpeed": 0.05,
+        "battleBobbingAmplitude": 1.0,
+        "defeatDuration": 3.0,
+        "defeatSinkSpeed": 0.1,
+        "victoryRiseSpeed": 0.1
+    },
+    "combat": {
+        "attackIntervalFrames": 120.0,
+        "bossAABBSize": 5.0,
+        "attackReflectMaxZ": 15.0,
+        "reflectHitMinProgress": 0.7,
+        "spawnY": {
+            "normal": 2.0,
+            "reflectable": 2.0,
+            "low": 2.5,
+            "high": 4.6
+        }
+    },
+    "patterns": [
+        {
+            "id": "standard",
+            "name": "通常 (安全1 / ボム1 / 反射弾1)",
+            "allowMirror": false,
+            "intervalMultiplier": 1.0,
+            "attacks": [
+                { "delayFrames": 0.0, "lane": "other",   "type": "BossAttack" },
+                { "delayFrames": 0.0, "lane": "reflect", "type": "BossAttackReflectable" }
+            ]
+        },
+        {
+            "id": "jump_action",
+            "name": "ジャンプアクション (低波 + 反射弾)",
+            "allowMirror": false,
+            "intervalMultiplier": 1.0,
+            "attacks": [
+                { "delayFrames": 0.0,  "lane": "all",    "type": "BossAttackLow" },
+                { "delayFrames": 40.0, "lane": "random", "type": "BossAttackReflectable" }
+            ]
+        },
+        {
+            "id": "slide_action",
+            "name": "スライドアクション (高アーチ + 反射弾)",
+            "allowMirror": false,
+            "intervalMultiplier": 1.0,
+            "attacks": [
+                { "delayFrames": 0.0,  "lane": "all",    "type": "BossAttackHigh" },
+                { "delayFrames": 40.0, "lane": "random", "type": "BossAttackReflectable" }
+            ]
+        },
+        {
+            "id": "sequential_wave",
+            "name": "連続ウェーブ (左->右 / 右->左)",
+            "allowMirror": true,
+            "intervalMultiplier": 1.0,
+            "attacks": [
+                { "delayFrames": 0.0,  "lane": 0, "type": "BossAttack" },
+                { "delayFrames": 16.0, "lane": 1, "type": "BossAttack" },
+                { "delayFrames": 32.0, "lane": 2, "type": "BossAttackReflectable" }
+            ]
+        },
+        {
+            "id": "double_wave",
+            "name": "二重ウェーブ (2段メテオ)",
+            "allowMirror": false,
+            "intervalMultiplier": 1.05,
+            "attacks": [
+                { "delayFrames": 0.0,  "lane": 0,          "type": "BossAttack" },
+                { "delayFrames": 0.0,  "lane": 2,          "type": "BossAttack" },
+                { "delayFrames": 32.0, "lane": 1,          "type": "BossAttack" },
+                { "delayFrames": 32.0, "lane": "randomEdge", "type": "BossAttackReflectable" }
+            ]
+        },
+        {
+            "id": "ice_king_combo",
+            "name": "氷雪王コンボ (低波→高アーチ→反射弾)",
+            "allowMirror": false,
+            "intervalMultiplier": 1.15,
+            "attacks": [
+                { "delayFrames": 0.0,  "lane": "all",    "type": "BossAttackLow" },
+                { "delayFrames": 34.0, "lane": "all",    "type": "BossAttackHigh" },
+                { "delayFrames": 68.0, "lane": "random", "type": "BossAttackReflectable" }
+            ]
+        }
+    ],
+    "hpPhases": [
+        {
+            "name": "序盤 (HP 4以上)",
+            "minHp": 4,
+            "attackIntervalMultiplier": 1.0,
+            "patternIds": ["standard", "sequential_wave", "jump_action", "standard"]
+        },
+        {
+            "name": "中盤 (HP 2〜3)",
+            "minHp": 2,
+            "attackIntervalMultiplier": 0.92,
+            "patternIds": ["standard", "jump_action", "slide_action", "sequential_wave", "double_wave"]
+        },
+        {
+            "name": "終盤・激化 (HP 1以下)",
+            "minHp": 0,
+            "attackIntervalMultiplier": 0.82,
+            "patternIds": ["jump_action", "slide_action", "sequential_wave", "double_wave", "ice_king_combo"]
+        }
+    ]
+}

@@ -1,6 +1,7 @@
 #pragma once
 #include <Engine.h>
 #include <memory>
+#include <string>
 
 #include "GameObject.h"
 #include "Collision.h"
@@ -164,6 +165,48 @@ private:
     Vector3 rotate;
   };
 
+  struct SharedObstacleParams {
+    ObstacleProfile profileLow = {
+        {1.5f, 1.0f, 1.0f}, {1.404f, 1.565f, 1.502f}, {0.0f, kPiOver2, 0.0f}};
+    ObstacleProfile profileHigh = {
+        {1.5f, 3.0f, 1.0f}, {3.021f, 3.195f, 1.566f}, {0.0f, kPiOver2, 0.0f}};
+    ObstacleProfile profileWall = {
+        {1.5f, 3.0f, 1.0f}, {1.497f, 3.886f, 3.135f}, {0.0f, 0.0f, 0.0f}};
+    ObstacleProfile profileBonus = {
+        {1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}, {0.0f, kPi, 0.0f}};
+    ObstacleProfile profileGuideFloor = {
+        {2.0f, 0.5f, 2.0f}, {2.0f, 0.1f, 10.0f}, {0.0f, 0.0f, 0.0f}};
+    ObstacleProfile profileItemBillboardSmall = {
+        {1.0f, 1.0f, 1.0f}, {0.8f, 0.8f, 1.0f}, {0.0f, 0.0f, 0.0f}};
+    ObstacleProfile profileBossItem = {
+        {1.5f, 1.5f, 1.5f}, {1.1f, 1.1f, 1.0f}, {0.0f, 0.0f, 0.0f}};
+    ObstacleProfile profileBossAttack = {
+        {1.6f, 2.0f, 1.6f}, {0.016f, 0.016f, 0.016f}, {0.0f, 0.0f, 0.0f}};
+    ObstacleProfile profileBossAttackReflectable = {
+        {1.6f, 2.0f, 2.5f}, {0.025f, 0.025f, 0.025f}, {0.0f, 0.0f, 0.0f}};
+
+    Vector4 wallColor = {1.0f, 1.0f, 1.0f, 0.6f};
+    Vector4 guideFloorColor = {0.0f, 1.0f, 1.0f, 0.5f};
+
+    float gravity = kDefaultGravity;
+    float itemSpawnHeightOffset = kItemSpawnHeightOffset;
+    float itemBobbingSpeed = kItemBobbingSpeed;
+    float itemBobbingAmplitude = kItemBobbingAmplitude;
+    float itemBobbingPhaseMultiplier = kItemBobbingPhaseMultiplier;
+    float blowAwayInitialVelocityY = kBlowAwayInitialVelocityY;
+    float blowAwayInitialVelocityZ = kBlowAwayInitialVelocityZ;
+    float blowAwayRandRangeX = kBlowAwayRandRangeX;
+    Vector3 blowAwayAngularVelocity = kBlowAwayAngularVelocity;
+    Vector3 reflectAngularVelocity = kReflectAngularVelocity;
+    float blowAwayCameraZThreshold = kBlowAwayCameraZThreshold;
+    float blowAwayDespawnYThreshold = kBlowAwayDespawnYThreshold;
+    float playerObstacleDespawnZ = kPlayerObstacleDespawnZ;
+    float bossAttackDespawnZ = kBossAttackDespawnZ;
+    float barrierForceToCenterFrames = kBarrierForceToCenterFrames;
+  };
+
+  static SharedObstacleParams s_params_;
+
   static constexpr ObstacleProfile kProfileLow = {
     {1.5f, 1.0f, 1.0f}, {1.404f, 1.565f, 1.502f}, {0.0f, kPiOver2, 0.0f}
   };
@@ -217,6 +260,14 @@ private:
   float collisionDepth_ = kDefaultCollisionSize;
 
 public:
+  /// <summary>
+  /// 障害物・アイテムの各種プロファイル・物理定数を外部JSONから読み込む
+  /// </summary>
+  static constexpr const char *kDefaultParamsFilePath =
+      "Resources/Json/GameScene/ObstacleParams.json";
+  static bool LoadParamsFromJson(
+      const std::string &filePath = kDefaultParamsFilePath);
+
   /// <summary>
   /// コンストラクタ
   /// </summary>

@@ -189,10 +189,10 @@ void Player::UpdateInputBuffer(float speedMultiplier) {
 
   // アクション先行入力（ジャンプ・ロール）
   if (GameSceneManager::GetInstance()->IsPushJump()) {
-    bufferedJumpTimer_ = kDefaultInputBufferFrames;
+    bufferedJumpTimer_ = inputBufferFrames_;
   }
   if (GameSceneManager::GetInstance()->IsPushRoll()) {
-    bufferedRollTimer_ = kDefaultInputBufferFrames;
+    bufferedRollTimer_ = inputBufferFrames_;
   }
 }
 

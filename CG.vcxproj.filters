@@ -258,7 +258,13 @@
     <ClCompile Include="Game\GameScene\GameSceneManager.cpp">
       <Filter>Game\GameScene</Filter>
     </ClCompile>
+    <ClCompile Include="Game\GameScene\Stage\LevelDataLoader.cpp">
+      <Filter>Game\GameScene\Stage</Filter>
+    </ClCompile>
     <ClCompile Include="Game\GameScene\Stage\StageSettings.cpp">
+      <Filter>Game\GameScene\Stage</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\GameScene\Stage\StageSpawnScript.cpp">
       <Filter>Game\GameScene\Stage</Filter>
     </ClCompile>
     <ClCompile Include="Game\GameScene\System\Achievement.cpp">
@@ -605,7 +611,13 @@
     <ClInclude Include="Game\GameScene\GameSceneManager.h">
       <Filter>Game\GameScene</Filter>
     </ClInclude>
+    <ClInclude Include="Game\GameScene\Stage\LevelDataLoader.h">
+      <Filter>Game\GameScene\Stage</Filter>
+    </ClInclude>
     <ClInclude Include="Game\GameScene\Stage\StageSettings.h">
+      <Filter>Game\GameScene\Stage</Filter>
+    </ClInclude>
+    <ClInclude Include="Game\GameScene\Stage\StageSpawnScript.h">
       <Filter>Game\GameScene\Stage</Filter>
     </ClInclude>
     <ClInclude Include="Game\GameScene\System\Achievement.h">

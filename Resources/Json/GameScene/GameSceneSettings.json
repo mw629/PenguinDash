@@ -1,27 +1,19 @@
 {
+    "actionGuideLines": {
+        "enabled": true,
+        "height": 2.18,
+        "jumpColor": [0.15, 0.95, 0.35, 1.0],
+        "jumpTimingDistance": 3.0,
+        "playerTargetLineColor": [0.35, 0.85, 1.0, 0.7],
+        "rollColor": [1.0, 0.65, 0.05, 1.0],
+        "rollTimingDistance": 3.0,
+        "showPlayerTargetLine": true
+    },
     "barrierEffect": {
-        "baseColor": [
-            0.25,
-            0.800000011920929,
-            1.0,
-            0.8500000238418579
-        ],
-        "baseScale": [
-            0.6000000238418579,
-            0.6000000238418579,
-            0.6000000238418579
-        ],
-        "flashColor": [
-            1.0,
-            1.0,
-            1.0,
-            0.949999988079071
-        ],
-        "offset": [
-            0.0,
-            0.0,
-            1.2000000476837158
-        ],
+        "baseColor": [0.25, 0.8, 1.0, 0.85],
+        "baseScale": [0.6, 0.6, 0.6],
+        "flashColor": [1.0, 1.0, 1.0, 0.95],
+        "offset": [0.0, 0.0, 1.2],
         "pointyTopped": false,
         "radius": 0.5,
         "shape": 1
@@ -31,168 +23,147 @@
         "attackFallDuration": 28.0,
         "attackReflectMinZ": -15.0,
         "attackSpawnZ": -35.0,
-        "cameraRotate": [
-            0.23999999463558197,
-            3.25,
-            0.0
-        ],
-        "cameraTranslate": [
-            0.0,
-            7.0,
-            14.0
-        ],
+        "cameraRotate": [0.24, 3.25, 0.0],
+        "cameraTranslate": [0.0, 7.0, 14.0],
         "lighting": true,
         "reflectArcHeight": 7.0,
         "reflectDuration": 36.0
     },
     "camera": {
         "bankRollMultiplier": 0.0,
+        "firstPersonOffset": [0.0, 0.5, 0.0],
         "followSmoothSpeed": 10.0,
         "followWeightX": 1.0,
         "followWeightY": 0.25,
         "isFollowPlayer": true,
         "transform": {
-            "rotate": [
-                0.2782996594905853,
-                3.0514986515045166,
-                0.0
-            ],
-            "scale": [
-                1.0,
-                1.0,
-                1.0
-            ],
-            "translate": [
-                -1.2596094608306885,
-                8.199999809265137,
-                13.943220138549805
-            ]
-        }
+            "rotate": [0.27829966, 3.0514987, 0.0],
+            "scale": [1.0, 1.0, 1.0],
+            "translate": [-1.2596095, 8.2, 13.94322]
+        },
+        "transitionArcHeight": 10.0,
+        "transitionDuration": 1.0
     },
     "crashEffect": {
-        "baseSize": [
-            580.0,
-            322.25
-        ],
-        "position": [
-            640.0,
-            320.0
-        ],
-        "scaleDuration": 0.3499999940395355
+        "baseSize": [580.0, 322.25],
+        "position": [640.0, 320.0],
+        "scaleDuration": 0.35
     },
     "font": {
-        "boldness": 0.07000000029802322
+        "boldness": 0.07
+    },
+    "gameplay": {
+        "bonusScoreMultiplier": 200.0,
+        "hitRumbleDuration": 0.35,
+        "hitRumbleMotorSpeed": 48000,
+        "playBaseScrollSpeed": 0.2,
+        "playScrollAcceleration": 0.0001,
+        "resultFreezeDuration": 0.75,
+        "resultShatterDuration": 0.75,
+        "startItemSpawnChance": 0.15,
+        "startObstacleClearDistance": 12.0,
+        "titleBaseScrollSpeed": 0.22
     },
     "lights": {
         "bossPoint": {
             "active": true,
-            "color": [
-                0.8799999952316284,
-                0.949999988079071,
-                1.0,
-                1.0
-            ],
-            "decay": 1.600000023841858,
+            "color": [0.88, 0.95, 1.0, 1.0],
+            "decay": 1.6,
             "intensity": 0.5,
             "radius": 45.0,
-            "translate": [
-                0.0,
-                10.0,
-                -14.0
-            ]
+            "translate": [0.0, 10.0, -14.0]
         },
         "coursePoint": {
             "active": true,
-            "color": [
-                0.75,
-                0.9200000166893005,
-                1.0,
-                1.0
-            ],
-            "decay": 1.600000023841858,
-            "intensity": 0.550000011920929,
+            "color": [0.75, 0.92, 1.0, 1.0],
+            "decay": 1.6,
+            "intensity": 0.55,
             "radius": 45.0,
-            "translate": [
-                0.0,
-                9.0,
-                12.0
-            ]
+            "translate": [0.0, 9.0, 12.0]
         },
         "mainDir": {
             "active": true,
-            "color": [
-                1.0,
-                0.6627583503723145,
-                0.6171754598617554,
-                1.0
-            ],
-            "intensity": 0.9279431700706482,
-            "rotate": [
-                0.8901730179786682,
-                2.307997226715088,
-                0.0
-            ],
-            "translate": [
-                21.704465866088867,
-                25.737260818481445,
-                -19.70700454711914
-            ]
+            "color": [1.0, 0.66275835, 0.61717546, 1.0],
+            "intensity": 0.9279432,
+            "rotate": [0.890173, 2.3079972, 0.0],
+            "translate": [21.704466, 25.73726, -19.707005]
         },
         "subDir": {
             "active": true,
-            "color": [
-                0.6805213093757629,
-                0.5656114816665649,
-                0.707819938659668,
-                1.0
-            ],
-            "intensity": 0.3526066541671753,
-            "rotate": [
-                1.0975184440612793,
-                -0.6496526002883911,
-                0.0
-            ],
-            "translate": [
-                -15.193126678466797,
-                14.861995697021484,
-                20.0
-            ]
+            "color": [0.6805213, 0.5656115, 0.70781994, 1.0],
+            "intensity": 0.35260665,
+            "rotate": [1.0975184, -0.6496526, 0.0],
+            "translate": [-15.193127, 14.861996, 20.0]
         },
         "sunOrbit": {
-            "angle": 0.6689053773880005,
+            "angle": 0.6689054,
             "colorTransition": true,
             "cycleDuration": 24.0,
             "enabled": true,
             "maxElevation": 28.0,
             "minElevation": 7.0,
+            "offsetZ": -15.0,
             "radius": 35.0
+        },
+        "timeOfDay": {
+            "day": {
+                "mainColor": [1.0, 0.99, 0.96, 1.0],
+                "mainIntensity": 1.15,
+                "skyColor": [1.0, 1.0, 1.0, 1.0],
+                "subColor": [0.7, 0.85, 1.0, 1.0],
+                "subIntensity": 0.45
+            },
+            "night": {
+                "intensityScale": 1.0,
+                "mainColor": [0.3, 0.45, 0.8, 1.0],
+                "mainIntensity": 0.16,
+                "skyBrightness": 0.12,
+                "subColor": [0.1, 0.16, 0.35, 1.0],
+                "subIntensity": 0.05
+            },
+            "sunrise": {
+                "mainColor": [1.0, 0.18, 0.1, 1.0],
+                "mainIntensity": 0.58,
+                "skyColor": [0.75, 0.2, 0.18, 1.0],
+                "subColor": [0.6, 0.15, 0.3, 1.0],
+                "subIntensity": 0.2
+            },
+            "sunset": {
+                "mainColor": [1.0, 0.15, 0.08, 1.0],
+                "mainIntensity": 0.58,
+                "skyColor": [0.75, 0.18, 0.16, 1.0],
+                "subColor": [0.65, 0.12, 0.25, 1.0],
+                "subIntensity": 0.2
+            }
         }
     },
     "player": {
-        "gravity": 0.014000000432133675,
-        "jumpPower": 0.20999999344348907,
-        "laneChangeSpeed": 0.20000000298023224,
+        "baseHeight": 3.0,
+        "gravity": 0.014,
+        "inputBufferFrames": 10.0,
+        "jumpPower": 0.21,
+        "jumpRecovery": 0.0,
+        "laneChangeRecovery": 0.0,
+        "laneChangeSpeed": 0.2,
         "lighting": true,
-        "rollDuration": 50.0
+        "rollDuration": 50.0,
+        "rollRecovery": 0.0,
+        "rollTransitionDuration": 0.06,
+        "walkTransitionDuration": 0.08
     },
     "sound": {
-        "bgmVolume": 0.3499999940395355,
+        "bgmVolume": 0.35,
         "masterVolume": 0.5,
         "seVolume": 1.0
     },
     "stage": {
         "baseActionFrames": 30.0,
-        "baseScrollSpeed": 0.2199999988079071,
+        "baseScrollSpeed": 0.22,
         "driftIce": {
             "babySealSpinSpeed": 3.5,
             "bobbingScale": 1.0,
             "bobbingSpeedScale": 1.0,
-            "color": [
-                1.0,
-                1.0,
-                1.0,
-                1.0
-            ],
+            "color": [1.0, 1.0, 1.0, 1.0],
             "distanceOffset": 0.0,
             "enabled": true,
             "heightOffset": 0.0,
@@ -208,7 +179,7 @@
                 "camera": 30.0,
                 "clear": 20.0
             },
-            "spawnChance": 0.0
+            "spawnChance": 0.15
         },
         "laneCount": 3,
         "laneWidth": 2.0,
@@ -217,21 +188,16 @@
         "maxScrollSpeed": 1.0,
         "minGraceFrames": 5.0,
         "minObstacleDistance": 6.0,
-        "noSpawnChance": 0.05000000074505806,
+        "noSpawnChance": 0.05,
         "obstacleEnvironmentCoefficient": 1.0,
         "obstacleEnvironmentReflection": true,
         "obstacleLighting": true,
         "oneLaneObstacleIntervalMultiplier": 1.5,
         "oneLaneTotalWaves": 10,
         "oneLaneWidthMultiplier": 1.0,
-        "roadColor": [
-            1.0,
-            1.0,
-            1.0,
-            1.0
-        ],
+        "roadColor": [1.0, 1.0, 1.0, 1.0],
         "roadLighting": true,
-        "scrollAcceleration": 0.0,
+        "scrollAcceleration": 0.0001,
         "showActionGuideLines": true,
         "spawnObstacleZ": 50.0,
         "water": {
@@ -241,10 +207,23 @@
         }
     },
     "title": {
+        "countdownStepDuration": 0.85,
+        "goDuration": 1.0,
         "isTitleOrbitCamera": true,
+        "restartPrepDuration": 0.6,
         "titleCameraHeight": 4.0,
         "titleCameraRadius": 14.0,
-        "titleCameraSpeed": 0.3499999940395355,
-        "titleTargetOffsetY": 1.2000000476837158
+        "titleCameraSpeed": 0.35,
+        "titlePrepDuration": 1.0,
+        "titleTargetOffsetY": 1.2
+    },
+    "windEffect": {
+        "animSpeedMax": 3.2,
+        "animSpeedMin": 1.0,
+        "blurDistortion": 1.0,
+        "density": 1.0,
+        "enabled": true,
+        "maxSpeed": 0.85,
+        "startSpeed": 0.45
     }
 }

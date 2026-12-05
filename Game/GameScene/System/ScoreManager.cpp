@@ -129,7 +129,7 @@ void ScoreManager::ClearLocalScores() {
 void ScoreManager::Update(float scrollSpeed, float timeScale) {
   currentDistance_ += scrollSpeed * timeScale;
   currentScore_ = currentDistance_ +
-                  (bonusEnemyHitCount_ * kBonusScoreMultiplier * scrollSpeed) +
+                  (bonusEnemyHitCount_ * bonusScoreMultiplier_ * scrollSpeed) +
                   achievementBonusScore_;
 }
 

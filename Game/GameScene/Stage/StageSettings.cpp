@@ -19,19 +19,28 @@ void StageSettings::Initialize(
   // 乱数の初期化
   std::srand(static_cast<unsigned int>(std::time(nullptr)));
 
+  // 外部JSON（背景レイアウト・Blender出力JSON・出現スクリプト）の読み込み
+  LevelDataLoader::LoadBackgroundLayout(
+      LevelDataLoader::kDefaultBackgroundLayoutPath, bgLayout_);
+  StageSpawnScriptLoader::LoadFromJson(StageSpawnScriptLoader::kDefaultFilePath,
+                                       spawnScript_);
+
+  chunkLength_ = bgLayout_.chunkLength;
+  maxConsecutiveNoSpawn_ = spawnScript_.maxConsecutiveNoSpawn;
+
   // 初回生成間隔の計算
   CalculateNextObstacleInterval();
 
   // グラウンドテクスチャをロード
-  texture_->CreateTexture("Resources/Model/Ground/Ground.png");
-  texture_->CreateTexture("Resources/Texture/white64x64.png");
+  texture_->CreateTexture(bgLayout_.roadTexturePath);
+  texture_->CreateTexture(bgLayout_.waterTexturePath);
 
-  planeModelData_ =
-      AssetManager::LoadModel("Resources/Model/obj", "ocean_plane.obj");
-  driftIceModelData_ =
-      AssetManager::LoadModel("Resources/Model/DriftIce", "DriftIce.obj");
-  babySealModelData_ =
-      AssetManager::LoadModel("Resources/Model/BabySeal", "BabySeal.obj");
+  planeModelData_ = AssetManager::LoadModel(bgLayout_.planeModelDir,
+                                            bgLayout_.planeModelFile);
+  driftIceModelData_ = AssetManager::LoadModel(bgLayout_.driftIceModelDir,
+                                               bgLayout_.driftIceModelFile);
+  babySealModelData_ = AssetManager::LoadModel(bgLayout_.babySealModelDir,
+                                               bgLayout_.babySealModelFile);
 
   roadModelData_ = roadModelData;
   manager_ = manager;
@@ -41,6 +50,9 @@ void StageSettings::Initialize(
 
   // 海に浮かぶ流氷の初期化
   GenerateDriftIce();
+
+  // 外部JSON / Blender出力JSONから配置される背景オブジェクトの初期化
+  RebuildPlacedBackgroundObjects();
 
   // 障害物の初期化
   for (int i = 0; i < kMaxObstacles_; i++) {
@@ -60,14 +72,24 @@ void StageSettings::Initialize(
       manager->AddObject(obstacles_[i]);
   }
 
-  // アイテムクールタイム設定の初期化（秒単位）
-  itemCoolDowns_[Obstacle::Type::Bonus] = {kBonusCooldownDuration, 0.0f};        // ボーナス
-  itemCoolDowns_[Obstacle::Type::BarrierItem] = {kBarrierCooldownDuration, 0.0f}; // バリア
-  itemCoolDowns_[Obstacle::Type::ClearItem] = {kClearCooldownDuration, 0.0f};   // 全消去
+  // アイテムクールタイム設定の初期化（秒単位・開始時猶予は出現スクリプトJSONから反映）
+  auto getInitCd = [this](Obstacle::Type t, float fallback) -> float {
+    auto it = spawnScript_.itemInitialCooldowns.find(t);
+    return (it != spawnScript_.itemInitialCooldowns.end()) ? it->second
+                                                           : fallback;
+  };
+  itemCoolDowns_[Obstacle::Type::Bonus] = {
+      kBonusCooldownDuration, getInitCd(Obstacle::Type::Bonus, 0.0f)};
+  itemCoolDowns_[Obstacle::Type::BarrierItem] = {
+      kBarrierCooldownDuration, getInitCd(Obstacle::Type::BarrierItem, 0.0f)};
+  itemCoolDowns_[Obstacle::Type::ClearItem] = {
+      kClearCooldownDuration, getInitCd(Obstacle::Type::ClearItem, 0.0f)};
   itemCoolDowns_[Obstacle::Type::CameraItem] = {
-      kCameraCooldownDuration, kCameraInitialCooldown}; // カメラ（開始時猶予あり）
+      kCameraCooldownDuration,
+      getInitCd(Obstacle::Type::CameraItem, kCameraInitialCooldown)};
   itemCoolDowns_[Obstacle::Type::BossItem] = {
-      kBossCooldownDuration, kBossInitialCooldown}; // ボス（開始時猶予あり）
+      kBossCooldownDuration,
+      getInitCd(Obstacle::Type::BossItem, kBossInitialCooldown)};
 }
 
 void StageSettings::Initialize(ModelData roadModelData,
@@ -185,11 +207,12 @@ void StageSettings::SetLaneCount(int count) {
     return;
   targetLaneCount_ = count;
 
-  // 奥（Z >= kLaneChangeHorizonZ）にあるチャンクを targetLaneCount_ に事前変換する
+  // 奥（Z >= laneChangeHorizonZ）にあるチャンクを targetLaneCount_ に事前変換する
   // レーン数が減少する（1レーンになる）場合は、外側のレーンチャンクを急に消さず落下演出させる
+  const float horizonZ = spawnScript_.laneChangeHorizonZ;
   for (int i = 0; i < kChunkCount_; i++) {
     if (i < roadTransforms_.size() && !roadTransforms_[i].empty()) {
-      if (roadTransforms_[i][0].translate.z >= kLaneChangeHorizonZ) {
+      if (roadTransforms_[i][0].translate.z >= horizonZ) {
         RebuildChunkRow(i, targetLaneCount_, roadTransforms_[i][0].translate.z,
                         IdentityMatrix(), true);
       }
@@ -239,6 +262,7 @@ void StageSettings::SetupOneLaneInitialObstacles() {
       oneLaneObstacleIntervalMultiplier_;
 
   // 実際に1レーンに切り替わった最初のチャンクのZ座標を取得
+  const float horizonZ = spawnScript_.laneChangeHorizonZ;
   float firstOneLaneZ = -1.0f;
   for (int i = 0; i < kChunkCount_; i++) {
     if (i < static_cast<int>(chunkRowInfos_.size()) &&
@@ -246,18 +270,19 @@ void StageSettings::SetupOneLaneInitialObstacles() {
         i < static_cast<int>(roadTransforms_.size()) &&
         !roadTransforms_[i].empty()) {
       float cz = roadTransforms_[i][0].translate.z;
-      if (cz >= kLaneChangeHorizonZ &&
+      if (cz >= horizonZ &&
           (firstOneLaneZ < 0.0f || cz < firstOneLaneZ)) {
         firstOneLaneZ = cz;
       }
     }
   }
   if (firstOneLaneZ < 0.0f) {
-    firstOneLaneZ = kLaneChangeHorizonZ;
+    firstOneLaneZ = horizonZ;
   }
 
-  // 1レーン突入後の最初の安全区間（ボーナスアイテムのZオフセット-5mも考慮し最低25m）を確保
-  float safeLeadDistance = (std::max)(2.0f * spacing, 25.0f);
+  // 1レーン突入後の最初の安全区間を確保
+  float safeLeadDistance =
+      (std::max)(2.0f * spacing, spawnScript_.oneLaneSafeLeadMinDistance);
   float startZ = firstOneLaneZ + safeLeadDistance;
 
   // 既存の障害物のうち、プレイヤー直近（Z <= 15.0f）の障害物は回避中の可能性があるため残し、
@@ -273,28 +298,27 @@ void StageSettings::SetupOneLaneInitialObstacles() {
     }
   }
 
-  struct ObstacleSpawnSpec {
-    Obstacle::Type type;
-    float y;
-  };
-  static constexpr ObstacleSpawnSpec kOneLanePattern[5] = {
-      {Obstacle::Type::Low, kObstacleSpawnYLow},    // 0: ジャンプで飛び越える
-      {Obstacle::Type::High, kObstacleSpawnYHigh},  // 1: ローリングで潜る
-      {Obstacle::Type::Bonus, kItemSpawnY},         // 2: ボーナスアイテム（魚）
-      {Obstacle::Type::Low, kObstacleSpawnYLow},    // 3: ジャンプで飛び越える
-      {Obstacle::Type::High, kObstacleSpawnYHigh},  // 4: ローリングで潜る
-  };
-
-  int pattern = 0;
-  for (float z = startZ; z <= spawnObstacleZ_; z += spacing) {
-    if (oneLaneSpawnedWaves_ >= oneLaneTotalWaves_) {
-      break;
+  oneLaneScriptCursor_ = 0;
+  const auto &seq = spawnScript_.oneLaneSequence;
+  float z = startZ;
+  while (z <= spawnObstacleZ_ && oneLaneSpawnedWaves_ < oneLaneTotalWaves_) {
+    OneLaneScriptEntry entry{SpawnCellType::Low, 1.0f};
+    if (!seq.empty()) {
+      entry = seq[oneLaneScriptCursor_ % seq.size()];
+      oneLaneScriptCursor_++;
     }
 
-    const auto &spec = kOneLanePattern[pattern++ % 5];
-    Obstacle::Type type = spec.type;
-    float y = spec.y;
+    Obstacle::Type type = Obstacle::Type::Low;
+    if (entry.type == SpawnCellType::High) {
+      type = Obstacle::Type::High;
+    } else if (entry.type == SpawnCellType::Bonus) {
+      type = Obstacle::Type::Bonus;
+    } else if (entry.type == SpawnCellType::Random ||
+               entry.type == SpawnCellType::RandomObstacle) {
+      type = (std::rand() % 2 == 0) ? Obstacle::Type::Low : Obstacle::Type::High;
+    }
 
+    float y = GetSpawnYForObstacle(type);
     obstacles_[nextObstacleIndex_]->SetType(type);
     obstacles_[nextObstacleIndex_]->Spawn(x, y, z);
     if (type != Obstacle::Type::Bonus) {
@@ -302,6 +326,7 @@ void StageSettings::SetupOneLaneInitialObstacles() {
       oneLaneSpawnedWaves_++;
     }
     nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
+    z += spacing * (std::max)(0.5f, entry.spacingScale);
   }
 
   // スポーン間隔を再計算し、spawnObstacleZ_ が startZ より手前に設定されている場合（例: 50m）でも
@@ -350,6 +375,11 @@ void StageSettings::SetDriftIceEnabled(bool enabled) {
       ice.renderObj->SetIsActive(enabled);
     }
   }
+  for (auto &prop : placedBgProps_) {
+    if (prop.renderObj) {
+      prop.renderObj->SetIsActive(enabled);
+    }
+  }
 }
 
 void StageSettings::SetDriftIceSizeScale(float scale) {
@@ -383,6 +413,11 @@ void StageSettings::SetDriftIceLighting(bool enabled) {
   for (auto &ice : driftIces_) {
     if (ice.iceModel) ice.iceModel->SetLighting(enabled);
     if (ice.sealModel) ice.sealModel->SetLighting(enabled);
+  }
+  for (auto &prop : placedBgProps_) {
+    if (prop.model) {
+      prop.model->SetLighting(prop.spec.lighting && enabled);
+    }
   }
 }
 
@@ -453,33 +488,27 @@ public:
   virtual const ModelData &GetModelData(const StageSettings &stage) const = 0;
   virtual std::shared_ptr<Model>
   GetModel(const StageSettings::DriftIce &ice) const = 0;
-  virtual void RollDimensions(float &outW, float &outD, float &outH,
+  virtual void RollDimensions(const StageBackgroundLayoutData &layout,
+                              float &outW, float &outD, float &outH,
                               float &outFloat) const = 0;
-  virtual float RollRotSpeed(float babySealSpinSpeed) const = 0;
+  virtual float RollRotSpeed(const StageBackgroundLayoutData &layout,
+                             float babySealSpinSpeed) const = 0;
   virtual void
-  OnBabySealSpinSpeedChanged(StageSettings::DriftIce & /*ice*/,
+  OnBabySealSpinSpeedChanged(const StageBackgroundLayoutData & /*layout*/,
+                             StageSettings::DriftIce & /*ice*/,
                              float /*babySealSpinSpeed*/) const {}
 };
 
-struct DriftIceDimensionSpec {
-  int maxChance;
-  float baseW;
-  int randW;
-  float baseD;
-  int randD;
-  float baseH;
-  int randH;
-  float baseFloat;
-  int randFloat;
-};
+float RandFloat01() {
+  return static_cast<float>(std::rand() % 10001) / 10000.0f;
+}
 
-void ApplyDriftIceDimensions(const DriftIceDimensionSpec &spec, float &outW,
+void ApplyDriftIceDimensions(const DriftIceCategorySpec &spec, float &outW,
                              float &outD, float &outH, float &outFloat) {
-  outW = spec.baseW + static_cast<float>(std::rand() % spec.randW) / 10.0f;
-  outD = spec.baseD + static_cast<float>(std::rand() % spec.randD) / 10.0f;
-  outH = spec.baseH + static_cast<float>(std::rand() % spec.randH) / 100.0f;
-  outFloat =
-      spec.baseFloat + static_cast<float>(std::rand() % spec.randFloat) / 100.0f;
+  outW = spec.baseWidth + RandFloat01() * spec.widthRange;
+  outD = spec.baseDepth + RandFloat01() * spec.depthRange;
+  outH = spec.baseHeight + RandFloat01() * spec.heightRange;
+  outFloat = spec.baseFloat + RandFloat01() * spec.floatRange;
 }
 
 class StandardDriftIceBehavior final : public StageSettings::IDriftIceBehavior {
@@ -491,31 +520,25 @@ public:
   GetModel(const StageSettings::DriftIce &ice) const override {
     return ice.iceModel;
   }
-  void RollDimensions(float &outW, float &outD, float &outH,
+  void RollDimensions(const StageBackgroundLayoutData &layout, float &outW,
+                      float &outD, float &outH,
                       float &outFloat) const override {
-    static constexpr DriftIceDimensionSpec kCategorySpecs[3] = {
-        {StageSettings::kIceSmallCategoryChance,
-         StageSettings::kIceSmallWidth, 11, StageSettings::kIceSmallDepth, 13,
-         StageSettings::kIceSmallHeight, 31, StageSettings::kIceSmallFloat, 11},
-        {StageSettings::kIceMediumCategoryChance,
-         StageSettings::kIceMediumWidth, 17, StageSettings::kIceMediumDepth, 21,
-         StageSettings::kIceMediumHeight, 41, StageSettings::kIceMediumFloat, 16},
-        {100,
-         StageSettings::kIceLargeWidth, 31, StageSettings::kIceLargeDepth, 36,
-         StageSettings::kIceLargeHeight, 61, StageSettings::kIceLargeFloat, 21},
-    };
     int sizeCategory = std::rand() % 100;
-    for (const auto &spec : kCategorySpecs) {
+    for (const auto &spec : layout.iceCategories) {
       if (sizeCategory < spec.maxChance) {
         ApplyDriftIceDimensions(spec, outW, outD, outH, outFloat);
         return;
       }
     }
+    if (!layout.iceCategories.empty()) {
+      ApplyDriftIceDimensions(layout.iceCategories.back(), outW, outD, outH,
+                              outFloat);
+    }
   }
-  float RollRotSpeed(float /*babySealSpinSpeed*/) const override {
+  float RollRotSpeed(const StageBackgroundLayoutData &layout,
+                     float /*babySealSpinSpeed*/) const override {
     float dir = (std::rand() % 2 == 0) ? 1.0f : -1.0f;
-    return dir * (StageSettings::kIceRotSpeedBase +
-                  static_cast<float>(std::rand() % 120) / 1000.0f);
+    return dir * (layout.rotSpeedBase + RandFloat01() * layout.rotSpeedRange);
   }
 };
 
@@ -528,28 +551,26 @@ public:
   GetModel(const StageSettings::DriftIce &ice) const override {
     return ice.sealModel;
   }
-  void RollDimensions(float &outW, float &outD, float &outH,
+  void RollDimensions(const StageBackgroundLayoutData &layout, float &outW,
+                      float &outD, float &outH,
                       float &outFloat) const override {
-    static constexpr DriftIceDimensionSpec kSealSpec = {
-        100,
-        StageSettings::kSealIceBaseWidth, 12,
-        StageSettings::kSealIceBaseDepth, 14,
-        StageSettings::kSealIceBaseHeight, 41,
-        StageSettings::kSealIceBaseFloat, 15,
-    };
-    ApplyDriftIceDimensions(kSealSpec, outW, outD, outH, outFloat);
+    ApplyDriftIceDimensions(layout.babySealSpec, outW, outD, outH, outFloat);
   }
-  float RollRotSpeed(float babySealSpinSpeed) const override {
+  float RollRotSpeed(const StageBackgroundLayoutData &layout,
+                     float babySealSpinSpeed) const override {
     float dir = (std::rand() % 2 == 0) ? 1.0f : -1.0f;
-    float speedVariation = StageSettings::kIceSealSpinVariationBase +
-                           static_cast<float>(std::rand() % 31) / 100.0f;
+    float speedVariation =
+        layout.sealSpinVariationBase +
+        RandFloat01() * layout.sealSpinVariationRange;
     return dir * babySealSpinSpeed * speedVariation;
   }
-  void OnBabySealSpinSpeedChanged(StageSettings::DriftIce &ice,
+  void OnBabySealSpinSpeedChanged(const StageBackgroundLayoutData &layout,
+                                  StageSettings::DriftIce &ice,
                                   float babySealSpinSpeed) const override {
     float sign = (ice.rotSpeed >= 0.0f) ? 1.0f : -1.0f;
     float speedVariation =
-        0.85f + static_cast<float>(std::rand() % 31) / 100.0f;
+        layout.sealSpinVariationBase +
+        RandFloat01() * layout.sealSpinVariationRange;
     ice.rotSpeed = sign * babySealSpinSpeed * speedVariation;
   }
 };
@@ -567,7 +588,8 @@ void StageSettings::SetBabySealSpinSpeed(float speed) {
   babySealSpinSpeed_ = speed;
   for (auto &ice : driftIces_) {
     if (ice.behavior) {
-      ice.behavior->OnBabySealSpinSpeedChanged(ice, babySealSpinSpeed_);
+      ice.behavior->OnBabySealSpinSpeedChanged(bgLayout_, ice,
+                                               babySealSpinSpeed_);
     }
   }
 }
@@ -623,7 +645,7 @@ void StageSettings::UpdateFallingChunks(Matrix4x4 view, float currentScroll,
     if (fc->delayTimer > 0.0f) {
       fc->delayTimer -= dt * speedFactor;
     } else {
-      fc->velocityY -= kDefaultRoadChunkFallGravity * speedFactor * dt;
+      fc->velocityY -= bgLayout_.roadFallGravity * speedFactor * dt;
       fc->transform.translate.y += fc->velocityY * dt;
     }
 
@@ -633,7 +655,7 @@ void StageSettings::UpdateFallingChunks(Matrix4x4 view, float currentScroll,
     }
 
     float droppedDist = fc->initialY - fc->transform.translate.y;
-    if (droppedDist >= kDefaultRoadChunkFallDespawnDrop ||
+    if (droppedDist >= bgLayout_.roadFallDespawnDrop ||
         fc->transform.translate.z < recycleThreshold) {
       if (manager_ && fc->renderObj) {
         manager_->RemoveObject(fc->renderObj);
@@ -688,10 +710,10 @@ void StageSettings::RebuildChunkRow(int rowIndex, int newLaneCount, float newZ,
             fc->renderObj = roadChunks_[rowIndex][l];
             fc->transform = roadTransforms_[rowIndex][l];
             fc->initialY = fc->transform.translate.y;
-            fc->velocityY = -kDefaultRoadChunkFallInitialSpeed;
+            fc->velocityY = -bgLayout_.roadFallInitialSpeed;
             fc->delayTimer =
-                (std::max)(0.0f, (newZ - kLaneChangeHorizonZ) *
-                                     kDefaultRoadChunkFallDelayPerMeter);
+                (std::max)(0.0f, (newZ - spawnScript_.laneChangeHorizonZ) *
+                                     bgLayout_.roadFallDelayPerMeter);
             fallingChunks_.push_back(fc);
           }
         }
@@ -725,11 +747,11 @@ void StageSettings::RebuildChunkRow(int rowIndex, int newLaneCount, float newZ,
         auto roadModel = std::make_shared<Model>();
         roadModel->Initialize(roadModelData_);
         if (auto matComp = roadModel->GetComponent<MaterialComponent>()) {
-          matComp->SetTexturePath("Resources/Model/Ground/Ground.png");
+          matComp->SetTexturePath(bgLayout_.roadTexturePath);
         }
         roadModel->SetLighting(roadLighting_);
         roadModel->SetTexture(
-            texture_->TextureData("Resources/Model/Ground/Ground.png"));
+            texture_->TextureData(bgLayout_.roadTexturePath));
         roadModel->SetColor(roadColor_);
 
         renderObj = std::make_shared<RenderObject>(roadModel);
@@ -770,15 +792,16 @@ void StageSettings::RebuildChunkRow(int rowIndex, int newLaneCount, float newZ,
     float x = static_cast<float>(logicalLane) * info.effectiveLaneWidth;
 
     Transform t;
-    t.scale = {info.effectiveLaneWidth / modelWidth, kRoadChunkHeight / modelHeight,
-               kRoadChunkDepthScale / modelDepth};
+    t.scale = {info.effectiveLaneWidth / modelWidth,
+               bgLayout_.roadChunkHeight / modelHeight,
+               bgLayout_.roadChunkDepthScale / modelDepth};
     t.rotate = {0.0f, 0.0f, 0.0f};
-    constexpr float kRoadTopY = 2.0f;
+    const float roadTopY = bgLayout_.roadTopY;
     t.translate = {
         x - t.scale.x * ((roadModelData_.localAABB.min.x +
                           roadModelData_.localAABB.max.x) *
                          0.5f),
-        kRoadTopY - (t.scale.y * roadModelData_.localAABB.max.y),
+        roadTopY - (t.scale.y * roadModelData_.localAABB.max.y),
         newZ - t.scale.z * ((roadModelData_.localAABB.min.z +
                             roadModelData_.localAABB.max.z) *
                            0.5f)};
@@ -824,15 +847,15 @@ void StageSettings::GenerateRoadChunks(Matrix4x4 view) {
       auto model = std::make_shared<Model>();
       model->Initialize(planeModelData_);
       model->SetShader(WaterShader);
-      model->SetColor(kDefaultWaterColor);
+      model->SetColor(bgLayout_.waterColor);
       model->SetLighting(waterLighting_);
       model->SetCullMode(kCullModeNone);
       if (auto matComp = model->GetComponent<MaterialComponent>()) {
-        matComp->SetTexturePath("Resources/Texture/white64x64.png");
+        matComp->SetTexturePath(bgLayout_.waterTexturePath);
         matComp->SetShader(WaterShader);
       }
       model->SetTexture(
-          texture_->TextureData("Resources/Texture/white64x64.png"));
+          texture_->TextureData(bgLayout_.waterTexturePath));
       sidePlanes_[i] = std::make_shared<RenderObject>(model);
       sidePlanes_[i]->SetName(planeNames[i]);
       if (manager_)
@@ -874,33 +897,30 @@ void StageSettings::UpdateSidePlanesTransform(Matrix4x4 view) {
 }
 
 float StageSettings::CalculateWaterHeight(float x, float z, float time) const {
-  struct WaveParam {
-    Vector2 dir;
-    float amplitude;
-    float wavelength;
-    float speed;
-  };
-  static const WaveParam waves[4] = {
-    { { 1.0f,   0.25f }, 0.60f, 20.0f, 1.2f },
-    { {-0.35f,  0.93f }, 0.35f, 11.0f, 1.4f },
-    { { 0.80f, -0.60f }, 0.18f,  5.5f, 1.8f },
-    { {-0.50f, -0.86f }, 0.08f,  2.2f, 2.4f },
-  };
-
   constexpr float kPI = 3.14159265f;
   float totalY = 0.0f;
-  for (int i = 0; i < 4; ++i) {
-    const auto &w = waves[i];
+  for (const auto &w : bgLayout_.oceanWaves) {
     float len = std::sqrt(w.dir.x * w.dir.x + w.dir.y * w.dir.y);
     float dx = (len > 0.0001f) ? (w.dir.x / len) : 1.0f;
     float dz = (len > 0.0001f) ? (w.dir.y / len) : 0.0f;
 
-    float k = 2.0f * kPI / w.wavelength;
+    float k = 2.0f * kPI / (std::max)(0.1f, w.wavelength);
     float c = std::sqrt(kGravityAcceleration / k) * w.speed;
     float phase = k * (dx * x + dz * z - c * time);
     totalY += w.amplitude * std::sin(phase);
   }
   return totalY;
+}
+
+void StageSettings::ClearDriftIce() {
+  if (manager_) {
+    for (auto &ice : driftIces_) {
+      if (ice.renderObj) {
+        manager_->RemoveObject(ice.renderObj);
+      }
+    }
+  }
+  driftIces_.clear();
 }
 
 void StageSettings::GenerateDriftIce(Matrix4x4 view) {
@@ -909,9 +929,9 @@ void StageSettings::GenerateDriftIce(Matrix4x4 view) {
     model->Initialize(mData);
     if (mData.subMeshes.empty() || mData.subMeshes[0].textureIndex == -1) {
       if (auto matComp = model->GetComponent<MaterialComponent>()) {
-        matComp->SetTexturePath("Resources/Texture/white64x64.png");
+        matComp->SetTexturePath(bgLayout_.waterTexturePath);
       }
-      model->SetTexture(texture_->TextureData("Resources/Texture/white64x64.png"));
+      model->SetTexture(texture_->TextureData(bgLayout_.waterTexturePath));
     }
     model->SetLighting(driftIceLighting_);
     model->SetColor(driftIceColor_);
@@ -919,9 +939,11 @@ void StageSettings::GenerateDriftIce(Matrix4x4 view) {
     return model;
   };
 
-  if (driftIces_.empty()) {
-    driftIces_.resize(kDriftIceCount_);
-    for (int i = 0; i < kDriftIceCount_; ++i) {
+  const int targetCount = (std::max)(0, bgLayout_.driftIceCount);
+  if (static_cast<int>(driftIces_.size()) != targetCount) {
+    ClearDriftIce();
+    driftIces_.resize(static_cast<size_t>(targetCount));
+    for (int i = 0; i < targetCount; ++i) {
       driftIces_[i].iceModel = createModel(driftIceModelData_);
       driftIces_[i].sealModel = createModel(babySealModelData_);
 
@@ -935,7 +957,7 @@ void StageSettings::GenerateDriftIce(Matrix4x4 view) {
       SetupSingleDriftIce(driftIces_[i], false, i);
     }
   } else {
-    for (int i = 0; i < kDriftIceCount_; ++i) {
+    for (int i = 0; i < targetCount; ++i) {
       SetupSingleDriftIce(driftIces_[i], false, i);
     }
   }
@@ -944,8 +966,8 @@ void StageSettings::GenerateDriftIce(Matrix4x4 view) {
 }
 
 void StageSettings::SetupSingleDriftIce(DriftIce &ice, bool spawnFarAway, int /*index*/) {
-  // アザラシの出現確率（約15%：およそ6〜7個に1個の割合で時々アザラシが流れてくる）
-  bool isSeal = (std::rand() % 100 < kBabySealSpawnChancePercent);
+  // アザラシの出現確率（外部背景レイアウトJSONから反映）
+  bool isSeal = (std::rand() % 100 < bgLayout_.babySealChancePercent);
   ice.type = isSeal ? DriftIce::Type::BabySeal : DriftIce::Type::DriftIce;
   ice.behavior = ResolveDriftIceBehavior(ice.type);
 
@@ -980,8 +1002,8 @@ void StageSettings::SetupSingleDriftIce(DriftIce &ice, bool spawnFarAway, int /*
   float targetHeight = DriftIce::kDefaultTargetHeight;
   float floatingHeight = DriftIce::kDefaultFloatingHeight;
 
-  ice.behavior->RollDimensions(targetWidth, targetDepth, targetHeight,
-                               floatingHeight);
+  ice.behavior->RollDimensions(bgLayout_, targetWidth, targetDepth,
+                               targetHeight, floatingHeight);
 
   // 全体サイズ倍率 & 厚み倍率を適用
   targetWidth *= driftIceSizeScale_;
@@ -997,12 +1019,12 @@ void StageSettings::SetupSingleDriftIce(DriftIce &ice, bool spawnFarAway, int /*
   ice.floatingHeight = floatingHeight;
 
   // 潮流・波による横方向の揺らぎ（ドリフト）
-  ice.driftAmount = kIceDriftBaseAmount + static_cast<float>(std::rand() % 60) / 100.0f;
-  ice.driftSpeed = kIceDriftBaseSpeed + static_cast<float>(std::rand() % 60) / 100.0f;
+  ice.driftAmount = bgLayout_.driftBaseAmount + RandFloat01() * bgLayout_.driftRangeAmount;
+  ice.driftSpeed = bgLayout_.driftBaseSpeed + RandFloat01() * bgLayout_.driftRangeSpeed;
   ice.driftPhase = static_cast<float>(std::rand() % 628) / 100.0f;
 
-  // 流れる向きの多様化：斜め方向への微小な潮流移動（-0.12m/s 〜 +0.12m/s）
-  ice.driftVelocityX = static_cast<float>(std::rand() % 241 - 120) / 1000.0f;
+  // 流れる向きの多様化：斜め方向への微小な潮流移動
+  ice.driftVelocityX = (RandFloat01() * 2.0f - 1.0f) * bgLayout_.driftVelocityXRange;
 
   // 左右の振り分け（左右均等にランダム配置）
   bool isLeft = (std::rand() % 100 < 50);
@@ -1017,22 +1039,22 @@ void StageSettings::SetupSingleDriftIce(DriftIce &ice, bool spawnFarAway, int /*
 
   // 道路端 + 流氷の半径(halfWidth) + 最大横揺れ幅 + 安全マージン
   float halfWidth = targetWidth * 0.5f;
-  float minClearance = roadBoundary + halfWidth + ice.driftAmount + kDriftIceClearanceMargin;
+  float minClearance = roadBoundary + halfWidth + ice.driftAmount + bgLayout_.driftIceClearanceMargin;
 
-  // 最小クリアランスから外洋側（+30m）へ滑らかに分布
-  float dist = minClearance + static_cast<float>(std::rand() % 300) / 10.0f;
+  // 最小クリアランスから外洋側へ滑らかに分布
+  float dist = minClearance + RandFloat01() * bgLayout_.outerSpreadRange;
   ice.posX = sideSign * dist;
 
   // 【流れる向きなどのバラバラ化】
   // 初期の向き（回転角度Y）：0〜360度ランダム
   ice.rotY = static_cast<float>(std::rand() % 628) / 100.0f;
-  ice.rotSpeed = ice.behavior->RollRotSpeed(babySealSpinSpeed_);
+  ice.rotSpeed = ice.behavior->RollRotSpeed(bgLayout_, babySealSpinSpeed_);
 
   // 上下の揺れ（ボビング）
   ice.bobbingPhase = static_cast<float>(std::rand() % 628) / 100.0f;
-  ice.bobbingSpeed = kIceBobbingBaseSpeed + static_cast<float>(std::rand() % 80) / 100.0f;
-  ice.bobbingAmount = kIceBobbingBaseAmount + static_cast<float>(std::rand() % 70) / 1000.0f;
-  ice.rollPitchMultiplier = kIceRollPitchBaseMultiplier + static_cast<float>(std::rand() % 18) / 1000.0f;
+  ice.bobbingSpeed = bgLayout_.bobbingBaseSpeed + RandFloat01() * bgLayout_.bobbingRangeSpeed;
+  ice.bobbingAmount = bgLayout_.bobbingBaseAmount + RandFloat01() * bgLayout_.bobbingRangeAmount;
+  ice.rollPitchMultiplier = bgLayout_.rollPitchBaseMultiplier + RandFloat01() * bgLayout_.rollPitchRangeMultiplier;
 
   // 【流れるスピードは全部同じ（1.0倍に統一）】
   ice.speedMultiplier = 1.0f;
@@ -1042,7 +1064,7 @@ void StageSettings::UpdateDriftIce(Matrix4x4 view, float currentScroll, float ti
   if (!driftIceEnabled_) return;
 
   float dt = Engine::kDefaultDeltaTime * timeScale;
-  float backwardThreshold = -static_cast<float>(kBackwardChunks_ + 1) * chunkLength_ - kDriftIceRespawnSafeDistance;
+  float backwardThreshold = -static_cast<float>(kBackwardChunks_ + 1) * chunkLength_ - bgLayout_.respawnSafeDistance;
 
   for (size_t i = 0; i < driftIces_.size(); ++i) {
     auto &ice = driftIces_[i];
@@ -1093,7 +1115,7 @@ void StageSettings::UpdateDriftIce(Matrix4x4 view, float currentScroll, float ti
     float roadEdgeAtZ = (std::max)(std::abs(rowInfo.minLaneIndex - 0.5f), std::abs(rowInfo.maxLaneIndex + 0.5f)) * rowInfo.effectiveLaneWidth;
     float targetRoadEdge = (static_cast<float>(targetLaneCount_) * 0.5f) * laneWidth_;
     float roadBoundary = (std::max)(roadEdgeAtZ, targetRoadEdge);
-    float minSafeX = roadBoundary + halfWidth + kRoadSafeMargin;
+    float minSafeX = roadBoundary + halfWidth + bgLayout_.roadSafeMargin;
 
     float posXWithOffset = rawX;
     if (sideSign > 0.0f) {
@@ -1130,8 +1152,8 @@ void StageSettings::UpdateDriftIce(Matrix4x4 view, float currentScroll, float ti
     float sinYaw = std::sin(ice.rotY);
     float localWavePitch = (waveSlopePitch * cosYaw - waveSlopeRoll * sinYaw);
     float localWaveRoll  = (waveSlopeRoll * cosYaw + waveSlopePitch * sinYaw);
-    localWavePitch = Clamp(localWavePitch, -kMaxLocalWaveTilt, kMaxLocalWaveTilt);
-    localWaveRoll  = Clamp(localWaveRoll,  -kMaxLocalWaveTilt, kMaxLocalWaveTilt);
+    localWavePitch = Clamp(localWavePitch, -bgLayout_.maxLocalWaveTilt, bgLayout_.maxLocalWaveTilt);
+    localWaveRoll  = Clamp(localWaveRoll,  -bgLayout_.maxLocalWaveTilt, bgLayout_.maxLocalWaveTilt);
 
     // 波による揺れ（上下・傾き）の更新
     ice.bobbingPhase += ice.bobbingSpeed * driftIceBobbingSpeedScale_ * dt;
@@ -1179,7 +1201,7 @@ void StageSettings::UpdateDriftIce(Matrix4x4 view, float currentScroll, float ti
 
     // 最低でも上面のどの角・端も水面から常に出ていることを保証する安全余白
     // 流氷の厚みに応じて、最低でも 40cm〜厚みの60%以上は水面から上に露出させる
-    float minSafeAboveWater = (std::max)(kMinSafeAboveWater, halfHeight * kSafeAboveWaterHeightRatio);
+    float minSafeAboveWater = (std::max)(bgLayout_.minSafeAboveWater, halfHeight * bgLayout_.safeAboveWaterHeightRatio);
     float minAllowedTranslateY = -999999.0f;
 
     for (int pIdx = 0; pIdx < 9; ++pIdx) {
@@ -1222,6 +1244,172 @@ void StageSettings::UpdateDriftIce(Matrix4x4 view, float currentScroll, float ti
 void StageSettings::ResetDriftIce() {
   for (int i = 0; i < static_cast<int>(driftIces_.size()); ++i) {
     SetupSingleDriftIce(driftIces_[i], false, i);
+  }
+}
+
+void StageSettings::ClearPlacedBackgroundObjects() {
+  if (manager_) {
+    for (auto &prop : placedBgProps_) {
+      if (prop.renderObj) {
+        manager_->RemoveObject(prop.renderObj);
+      }
+    }
+  }
+  placedBgProps_.clear();
+}
+
+void StageSettings::RebuildPlacedBackgroundObjects(Matrix4x4 view) {
+  ClearPlacedBackgroundObjects();
+
+  for (size_t i = 0; i < bgLayout_.placedObjects.size(); ++i) {
+    const auto &spec = bgLayout_.placedObjects[i];
+    try {
+      ModelData mData = AssetManager::LoadModel(spec.modelDir, spec.modelFile);
+      auto model = std::make_shared<Model>();
+      model->Initialize(mData);
+      if (mData.subMeshes.empty() || mData.subMeshes[0].textureIndex == -1) {
+        if (auto matComp = model->GetComponent<MaterialComponent>()) {
+          matComp->SetTexturePath(bgLayout_.waterTexturePath);
+        }
+        model->SetTexture(texture_->TextureData(bgLayout_.waterTexturePath));
+      }
+      model->SetLighting(spec.lighting && driftIceLighting_);
+      model->SetColor(spec.color);
+      model->SetBlend(kBlendModeNormal);
+
+      auto renderObj = std::make_shared<RenderObject>(model);
+      renderObj->SetName(spec.name.empty()
+                             ? ("BgProp_" + std::to_string(i))
+                             : spec.name);
+      renderObj->SetIsActive(driftIceEnabled_);
+      if (manager_) {
+        manager_->AddObject(renderObj);
+      }
+
+      PlacedBgPropInstance inst;
+      inst.spec = spec;
+      inst.model = model;
+      inst.renderObj = renderObj;
+      inst.currentZ = spec.translate.z;
+      inst.currentRotY = spec.rotate.y;
+      inst.bobbingPhase = static_cast<float>(i) * 1.13f;
+      placedBgProps_.push_back(std::move(inst));
+    } catch (const std::exception &) {
+      // モデル未存在などの外部データ不備はスキップして続行
+    }
+  }
+
+  UpdatePlacedBackgroundObjects(view, 0.0f, 0.0f);
+}
+
+void StageSettings::UpdatePlacedBackgroundObjects(Matrix4x4 view,
+                                                  float currentScroll,
+                                                  float timeScale) {
+  if (!driftIceEnabled_) {
+    return;
+  }
+
+  const float dt = Engine::kDefaultDeltaTime * timeScale;
+  for (auto &prop : placedBgProps_) {
+    if (!prop.renderObj) {
+      continue;
+    }
+
+    if (prop.spec.scrollWithStage) {
+      prop.currentZ -= currentScroll;
+      const float loopLen = (std::max)(10.0f, prop.spec.loopLength);
+      while (prop.currentZ < prop.spec.loopStartZ) {
+        prop.currentZ += loopLen;
+      }
+    }
+
+    prop.currentRotY += prop.spec.spinSpeed * dt;
+    if (prop.currentRotY > kTwoPi) {
+      prop.currentRotY -= kTwoPi;
+    } else if (prop.currentRotY < 0.0f) {
+      prop.currentRotY += kTwoPi;
+    }
+
+    prop.bobbingPhase += prop.spec.bobbingSpeed * driftIceBobbingSpeedScale_ * dt;
+    if (prop.bobbingPhase > kTwoPi * 10.0f) {
+      prop.bobbingPhase -= kTwoPi * 10.0f;
+    }
+
+    float y = prop.spec.translate.y;
+    if (prop.spec.floatOnWater) {
+      const float waterY =
+          CalculateWaterHeight(prop.spec.translate.x, prop.currentZ, waterTime_);
+      const float bob = std::sin(prop.bobbingPhase) *
+                        prop.spec.bobbingAmplitude * driftIceBobbingScale_;
+      y = waterY + prop.spec.waterHeightOffset + driftIceHeightOffset_ + bob;
+    }
+
+    Transform t;
+    t.scale = prop.spec.scale;
+    t.rotate = {prop.spec.rotate.x, prop.currentRotY, prop.spec.rotate.z};
+    t.translate = {prop.spec.translate.x, y, prop.currentZ};
+    prop.renderObj->SetTransform(t);
+    prop.renderObj->Update(view, 0.0f);
+  }
+}
+
+void StageSettings::ResetPlacedBackgroundObjects() {
+  for (auto &prop : placedBgProps_) {
+    prop.currentZ = prop.spec.translate.z;
+    prop.currentRotY = prop.spec.rotate.y;
+  }
+}
+
+bool StageSettings::LoadBackgroundLayoutFromJson(const std::string &filePath) {
+  StageBackgroundLayoutData loaded;
+  if (!LevelDataLoader::LoadBackgroundLayout(filePath, loaded)) {
+    return false;
+  }
+  bgLayout_ = std::move(loaded);
+  chunkLength_ = bgLayout_.chunkLength;
+
+  // 海面の色を更新
+  for (int i = 0; i < 2; ++i) {
+    if (sidePlanes_[i] && sidePlanes_[i]->GetObjectBase()) {
+      sidePlanes_[i]->GetObjectBase()->SetColor(bgLayout_.waterColor);
+    }
+  }
+
+  // 流氷・配置済み背景オブジェクトを再構築
+  GenerateDriftIce();
+  RebuildPlacedBackgroundObjects();
+  isDirty_ = true;
+  return true;
+}
+
+bool StageSettings::LoadSpawnScriptFromJson(const std::string &filePath) {
+  StageSpawnScriptData loaded;
+  if (!StageSpawnScriptLoader::LoadFromJson(filePath, loaded)) {
+    return false;
+  }
+  spawnScript_ = std::move(loaded);
+  maxConsecutiveNoSpawn_ = spawnScript_.maxConsecutiveNoSpawn;
+  return true;
+}
+
+float StageSettings::GetSpawnYForObstacle(Obstacle::Type type) const {
+  switch (type) {
+  case Obstacle::Type::Low:
+    return spawnScript_.spawnYLow;
+  case Obstacle::Type::High:
+    return spawnScript_.spawnYHigh;
+  case Obstacle::Type::Wall:
+    return spawnScript_.spawnYWall;
+  case Obstacle::Type::GuideFloor:
+    return spawnScript_.spawnYGuideFloor;
+  case Obstacle::Type::Bonus:
+  case Obstacle::Type::BarrierItem:
+  case Obstacle::Type::ClearItem:
+  case Obstacle::Type::CameraItem:
+  case Obstacle::Type::BossItem:
+    return spawnScript_.spawnYItem;
+  default:
+    return spawnScript_.spawnYWall;
   }
 }
 
@@ -1292,13 +1480,15 @@ void StageSettings::Update(Matrix4x4 view, float timeScale, float waterTime) {
   float dt = Engine::kDefaultDeltaTime * timeScale;
   UpdateFallingChunks(view, currentScroll, dt);
 
-  // 海に浮かぶ流氷の更新（道路が停止中・カウントダウン中も海の潮の流れによって自然に流れる）
+  // 海に浮かぶ流氷・外部JSON配置背景物の更新（道路が停止中・カウントダウン中も海の潮の流れによって自然に流れる）
   float driftIceScroll = currentScroll;
-  if ((baseScrollSpeed_ <= 0.0f || driftIceScroll < kDefaultDriftIceFlowSpeed * timeScale) &&
+  if ((baseScrollSpeed_ <= 0.0f ||
+       driftIceScroll < bgLayout_.driftIceFlowSpeedWhenStopped * timeScale) &&
       isDriftIceFlowingWhenStopped_) {
-    driftIceScroll = kDefaultDriftIceFlowSpeed * timeScale;
+    driftIceScroll = bgLayout_.driftIceFlowSpeedWhenStopped * timeScale;
   }
   UpdateDriftIce(view, driftIceScroll, timeScale);
+  UpdatePlacedBackgroundObjects(view, driftIceScroll, timeScale);
 
   // アイテムのクールタイム減算（実時間・秒単位）
   for (auto &pair : itemCoolDowns_) {
@@ -1319,6 +1509,7 @@ void StageSettings::Update(Matrix4x4 view, float timeScale, float waterTime) {
   distanceSinceLastCameraItem_ += currentScroll;
 
   while (distanceSinceLastSpawn_ >= obstacleInterval_) {
+    extraWaveSpacingDistance_ = 0.0f;
     // 奥の固定位置(チャンクの向こう側)に生成
     if (!isSpawningPaused_) {
       SpawnObstacles(spawnObstacleZ_);
@@ -1327,6 +1518,10 @@ void StageSettings::Update(Matrix4x4 view, float timeScale, float waterTime) {
 
     // 次回生成までの間隔を移動速度＋猶予フレームに基づいて動的に再計算
     CalculateNextObstacleInterval();
+    if (extraWaveSpacingDistance_ > 0.0f) {
+      obstacleInterval_ += extraWaveSpacingDistance_;
+      extraWaveSpacingDistance_ = 0.0f;
+    }
   }
 
   // 障害物の更新
@@ -1363,8 +1558,9 @@ void StageSettings::EditorUpdate(Matrix4x4 view, float waterTime) {
     isDirty_ = false;
   }
 
-  // 海に浮かぶ流氷の更新（スクロールなしで揺れのみ更新）
+  // 海に浮かぶ流氷・外部配置背景物の更新（スクロールなしで揺れのみ更新）
   UpdateDriftIce(view, 0.0f, 1.0f);
+  UpdatePlacedBackgroundObjects(view, 0.0f, 1.0f);
 
   // Editor中はスクロールさせないため、スピードを0として更新（WVPのみ更新させる）
   for (int i = 0; i < kMaxObstacles_; i++) {
@@ -1404,29 +1600,159 @@ void StageSettings::Draw(class Draw &draw) {
         lineRenderer->AddLine({x, yGround, z}, {x, yTop, z}, subGateColor);
 
         // Low (木 / ジャンプ) 高さ: 緑
-        lineRenderer->AddLine({x - 0.45f, kObstacleSpawnYLow, z},
-                              {x + 0.45f, kObstacleSpawnYLow, z},
+        lineRenderer->AddLine({x - 0.45f, spawnScript_.spawnYLow, z},
+                              {x + 0.45f, spawnScript_.spawnYLow, z},
                               {0.2f, 1.0f, 0.3f, 1.0f});
 
         // High (アーチ / スライド) 高さ: 黄
-        lineRenderer->AddLine({x - 0.45f, kObstacleSpawnYHigh, z},
-                              {x + 0.45f, kObstacleSpawnYHigh, z},
+        lineRenderer->AddLine({x - 0.45f, spawnScript_.spawnYHigh, z},
+                              {x + 0.45f, spawnScript_.spawnYHigh, z},
                               {1.0f, 0.9f, 0.2f, 1.0f});
 
         // Wall (氷壁) 高さ: 赤橙
-        lineRenderer->AddLine({x - 0.45f, kObstacleSpawnYWall, z},
-                              {x + 0.45f, kObstacleSpawnYWall, z},
+        lineRenderer->AddLine({x - 0.45f, spawnScript_.spawnYWall, z},
+                              {x + 0.45f, spawnScript_.spawnYWall, z},
                               {1.0f, 0.4f, 0.1f, 1.0f});
       }
 
       // アイテムスポーンライン（オフセット手前）
-      float itemZ = z + kItemSpawnZOffset;
+      float itemZ = z + spawnScript_.itemSpawnZOffset;
       Vector4 itemColor = {1.0f, 0.84f, 0.0f, 0.8f}; // ゴールド
       lineRenderer->AddLine({xLeft, yGround, itemZ}, {xRight, yGround, itemZ}, itemColor);
-      lineRenderer->AddLine({xLeft, kItemSpawnY, itemZ}, {xRight, kItemSpawnY, itemZ}, itemColor);
+      lineRenderer->AddLine({xLeft, spawnScript_.spawnYItem, itemZ}, {xRight, spawnScript_.spawnYItem, itemZ}, itemColor);
     }
   }
 #endif
+}
+
+bool StageSettings::SpawnScriptedThreeLaneWave(
+    float baseZ, int currentLaneCount, int currentMinLane,
+    float currentLaneWidth, int bonusLane, Obstacle::Type itemType,
+    const StageWavePattern *forcedWave) {
+  const StageWavePattern *selectedWave = forcedWave;
+  if (!selectedWave) {
+    std::vector<const StageWavePattern *> candidates;
+    float totalWeight = 0.0f;
+    for (const auto &wave : spawnScript_.threeLaneWaves) {
+      if (wave.rows.empty())
+        continue;
+      if (currentRunDistance_ < wave.minDistance)
+        continue;
+      if (wave.maxDistance > 0.0f && currentRunDistance_ > wave.maxDistance)
+        continue;
+      candidates.push_back(&wave);
+      totalWeight += (std::max)(0.01f, wave.weight);
+    }
+    if (candidates.empty()) {
+      return false;
+    }
+
+    float pick = RandFloat01() * totalWeight;
+    float accum = 0.0f;
+    selectedWave = candidates.back();
+    for (const auto *w : candidates) {
+      accum += (std::max)(0.01f, w->weight);
+      if (pick <= accum) {
+        selectedWave = w;
+        break;
+      }
+    }
+  }
+
+  const bool mirror = selectedWave->allowMirror && (std::rand() % 2 == 1);
+  lastSpawnedWaveId_ = selectedWave->id;
+  lastSpawnedWaveName_ =
+      selectedWave->name + (mirror ? " (反転)" : "");
+
+  float maxRowExtraZ = 0.0f;
+  bool itemPlaced = false;
+
+  for (size_t rowIdx = 0; rowIdx < selectedWave->rows.size(); ++rowIdx) {
+    const auto &row = selectedWave->rows[rowIdx];
+    const float rowExtraZ =
+        row.zOffset + row.intervalSteps * obstacleInterval_;
+    if (rowExtraZ > maxRowExtraZ) {
+      maxRowExtraZ = rowExtraZ;
+    }
+    const float rowZ = baseZ + rowExtraZ;
+
+    // レーンごとのセル解決
+    std::vector<SpawnCellType> resolved(static_cast<size_t>(currentLaneCount),
+                                        SpawnCellType::None);
+    int wallCount = 0;
+    for (int i = 0; i < currentLaneCount; ++i) {
+      int srcIdx = mirror ? (currentLaneCount - 1 - i) : i;
+      SpawnCellType cell = SpawnCellType::None;
+      if (srcIdx >= 0 && srcIdx < static_cast<int>(row.lanes.size())) {
+        cell = row.lanes[static_cast<size_t>(srcIdx)];
+      }
+      if (cell == SpawnCellType::Random) {
+        cell = static_cast<SpawnCellType>(std::rand() % 4);
+      } else if (cell == SpawnCellType::RandomObstacle) {
+        cell = static_cast<SpawnCellType>(1 + (std::rand() % 3));
+      }
+      resolved[static_cast<size_t>(i)] = cell;
+      if (cell == SpawnCellType::Wall) {
+        wallCount++;
+      }
+    }
+    // 全レーンWallによる詰み防止ガード
+    if (currentLaneCount > 1 && wallCount == currentLaneCount) {
+      resolved[static_cast<size_t>(std::rand() % currentLaneCount)] =
+          SpawnCellType::None;
+    }
+
+    // 先頭行でアイテムを配置
+    int rowItemLane = -1;
+    if (!itemPlaced && bonusLane != -1 && rowIdx == 0) {
+      std::vector<int> obstacleLanes;
+      for (int i = 0; i < currentLaneCount; ++i) {
+        if (resolved[static_cast<size_t>(i)] != SpawnCellType::None) {
+          obstacleLanes.push_back(i);
+        }
+      }
+      rowItemLane = !obstacleLanes.empty()
+                        ? obstacleLanes[std::rand() % obstacleLanes.size()]
+                        : bonusLane;
+      itemPlaced = true;
+    }
+
+    for (int i = 0; i < currentLaneCount; ++i) {
+      const int lane = currentMinLane + i;
+      const float x = static_cast<float>(lane) * currentLaneWidth;
+
+      if (i == rowItemLane) {
+        obstacles_[nextObstacleIndex_]->SetType(itemType);
+        obstacles_[nextObstacleIndex_]->Spawn(
+            x, spawnScript_.spawnYItem, rowZ + spawnScript_.itemSpawnZOffset);
+        nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
+      }
+
+      const SpawnCellType cell = resolved[static_cast<size_t>(i)];
+      if (cell == SpawnCellType::None) {
+        continue;
+      }
+
+      Obstacle::Type obsType = Obstacle::Type::Low;
+      if (cell == SpawnCellType::Low) {
+        obsType = Obstacle::Type::Low;
+      } else if (cell == SpawnCellType::High) {
+        obsType = Obstacle::Type::High;
+      } else if (cell == SpawnCellType::Wall) {
+        obsType = Obstacle::Type::Wall;
+      } else if (cell == SpawnCellType::Bonus) {
+        obsType = Obstacle::Type::Bonus;
+      }
+
+      obstacles_[nextObstacleIndex_]->SetType(obsType);
+      obstacles_[nextObstacleIndex_]->Spawn(x, GetSpawnYForObstacle(obsType),
+                                            rowZ);
+      nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
+    }
+  }
+
+  extraWaveSpacingDistance_ = maxRowExtraZ;
+  return true;
 }
 
 void StageSettings::SpawnObstacles(float z) {
@@ -1445,11 +1771,13 @@ void StageSettings::SpawnObstacles(float z) {
   if (isNarrowingSection_ && currentLaneCount == 3) {
     // 左右レーンに GuideFloor を配置する
     obstacles_[nextObstacleIndex_]->SetType(Obstacle::Type::GuideFloor);
-    obstacles_[nextObstacleIndex_]->Spawn(-currentLaneWidth, kGuideFloorSpawnY, z);
+    obstacles_[nextObstacleIndex_]->Spawn(
+        -currentLaneWidth, spawnScript_.spawnYGuideFloor, z);
     nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
 
     obstacles_[nextObstacleIndex_]->SetType(Obstacle::Type::GuideFloor);
-    obstacles_[nextObstacleIndex_]->Spawn(currentLaneWidth, kGuideFloorSpawnY, z);
+    obstacles_[nextObstacleIndex_]->Spawn(
+        currentLaneWidth, spawnScript_.spawnYGuideFloor, z);
     nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
 
     consecutiveNoSpawnCount_ =
@@ -1508,10 +1836,9 @@ void StageSettings::SpawnObstacles(float z) {
       }
     }
   } else if (currentLaneCount == 1) {
-    // 1レーン時は定期的にボーナス（魚）を配置して密度と楽しさを向上させる
+    // 1レーン時は外部スクリプト設定の確率でボーナス配置
     int roll = std::rand() % 100;
-    int bonusPercent = 25; // 25%の確率でボーナス配置
-    if (roll < bonusPercent) {
+    if (roll < spawnScript_.oneLaneBonusChancePercent) {
       bonusLane = 0;
       itemType = Obstacle::Type::Bonus;
     }
@@ -1519,26 +1846,57 @@ void StageSettings::SpawnObstacles(float z) {
 
   // 空ウェーブの場合は障害物を配置せず、アイテムのみ生成（または完全な安全区間）
   if (isEmptyWave) {
+    lastSpawnedWaveId_ = "empty_wave";
+    lastSpawnedWaveName_ = "安全区間 (空ウェーブ)";
     if (bonusLane != -1) {
       int lane = currentMinLane + bonusLane; // アイテム配置対象のレーン番号
       float x =
           static_cast<float>(lane) * currentLaneWidth; // レーンのワールドX座標
       obstacles_[nextObstacleIndex_]->SetType(itemType);
-      obstacles_[nextObstacleIndex_]->Spawn(x, kItemSpawnY, z + kItemSpawnZOffset);
+      obstacles_[nextObstacleIndex_]->Spawn(
+          x, spawnScript_.spawnYItem, z + spawnScript_.itemSpawnZOffset);
       nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
     }
     return; // 障害物は出さずに終了
   }
 
-  // レーンの状態を決定 (0: None, 1: Low, 2: High, 3: Wall, 4: Bonus)
+  // === 3レーン外部出現スクリプト（StageSpawnScript.json）による制御 ===
+  if (currentLaneCount > 1 && spawnScript_.useScriptedWaves &&
+      !spawnScript_.threeLaneWaves.empty() &&
+      RandFloat01() < spawnScript_.scriptedWaveChance) {
+    if (SpawnScriptedThreeLaneWave(z, currentLaneCount, currentMinLane,
+                                   currentLaneWidth, bonusLane, itemType)) {
+      return;
+    }
+  }
+
+  // === フォールバックランダム生成 / 1レーンシーケンス生成 ===
   std::vector<int> laneSpawns(currentLaneCount);
   int wallCount = 0;
   int noneCount = 0;
 
   if (currentLaneCount == 1) {
-    // 1レーン時は確実にジャンプ(1:Low)またはローリング(2:High)を生成
-    laneSpawns[0] = 1 + (std::rand() % 2);
+    // 1レーン時は外部スクリプトの oneLaneSequence に従って生成
+    lastSpawnedWaveId_ = "one_lane_script";
+    lastSpawnedWaveName_ = "1レーン外部シーケンス";
+    if (!spawnScript_.oneLaneSequence.empty()) {
+      const auto &entry =
+          spawnScript_.oneLaneSequence[oneLaneScriptCursor_ %
+                                       spawnScript_.oneLaneSequence.size()];
+      oneLaneScriptCursor_++;
+      if (entry.type == SpawnCellType::High) {
+        laneSpawns[0] = 2;
+      } else if (entry.type == SpawnCellType::Low) {
+        laneSpawns[0] = 1;
+      } else {
+        laneSpawns[0] = 1 + (std::rand() % 2);
+      }
+    } else {
+      laneSpawns[0] = 1 + (std::rand() % 2);
+    }
   } else {
+    lastSpawnedWaveId_ = "procedural_random";
+    lastSpawnedWaveName_ = "プロシージャルランダム";
     for (int i = 0; i < currentLaneCount; i++) {
       laneSpawns[i] = std::rand() % 4; // 0~3
       if (laneSpawns[i] == 3) {
@@ -1593,29 +1951,22 @@ void StageSettings::SpawnObstacles(float z) {
     // ボーナスまたはアイテムの生成（障害物の手前に配置）
     if (i == bonusLane) {
       obstacles_[nextObstacleIndex_]->SetType(itemType);
-      obstacles_[nextObstacleIndex_]->Spawn(x, kItemSpawnY, z + kItemSpawnZOffset);
+      obstacles_[nextObstacleIndex_]->Spawn(
+          x, spawnScript_.spawnYItem, z + spawnScript_.itemSpawnZOffset);
       nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
     }
 
     // 障害物の生成
     if (laneSpawns[i] != 0) {
-      struct RegularSpawnSpec {
-        Obstacle::Type type;
-        float y;
-      };
-      static constexpr RegularSpawnSpec kRegularSpawnTable[3] = {
-          {Obstacle::Type::Low, kObstacleSpawnYLow},
-          {Obstacle::Type::High, kObstacleSpawnYHigh},
-          {Obstacle::Type::Wall, kObstacleSpawnYWall},
-      };
-      const int specIdx = (laneSpawns[i] >= 1 && laneSpawns[i] <= 3)
-                              ? (laneSpawns[i] - 1)
-                              : 0;
-      const auto &spec = kRegularSpawnTable[specIdx];
+      const Obstacle::Type obsType =
+          (laneSpawns[i] == 1)
+              ? Obstacle::Type::Low
+              : ((laneSpawns[i] == 2) ? Obstacle::Type::High
+                                      : Obstacle::Type::Wall);
 
       // 障害物のタイプを設定して配置
-      obstacles_[nextObstacleIndex_]->SetType(spec.type);
-      obstacles_[nextObstacleIndex_]->Spawn(x, spec.y, z);
+      obstacles_[nextObstacleIndex_]->SetType(obsType);
+      obstacles_[nextObstacleIndex_]->Spawn(x, GetSpawnYForObstacle(obsType), z);
 
       if (currentLaneCount == 1 && isOneLaneWaveSessionActive_) {
         obstacles_[nextObstacleIndex_]->SetOneLaneWave(true);
@@ -1645,12 +1996,22 @@ void StageSettings::ClearObstacles(float safeDistance) {
 
   CalculateNextObstacleInterval();
 
-  // アイテムのクールタイムを開始時用に設定
-  itemCoolDowns_[Obstacle::Type::Bonus].currentTimer = 0.0f;
-  itemCoolDowns_[Obstacle::Type::BarrierItem].currentTimer = 0.0f;
-  itemCoolDowns_[Obstacle::Type::ClearItem].currentTimer = 0.0f;
-  itemCoolDowns_[Obstacle::Type::CameraItem].currentTimer = kCameraInitialCooldown;
-  itemCoolDowns_[Obstacle::Type::BossItem].currentTimer = kBossInitialCooldown;
+  // アイテムのクールタイムを開始時用に設定（出現スクリプトJSONから反映）
+  auto getInitCd = [this](Obstacle::Type t, float fallback) -> float {
+    auto it = spawnScript_.itemInitialCooldowns.find(t);
+    return (it != spawnScript_.itemInitialCooldowns.end()) ? it->second
+                                                           : fallback;
+  };
+  itemCoolDowns_[Obstacle::Type::Bonus].currentTimer =
+      getInitCd(Obstacle::Type::Bonus, 0.0f);
+  itemCoolDowns_[Obstacle::Type::BarrierItem].currentTimer =
+      getInitCd(Obstacle::Type::BarrierItem, 0.0f);
+  itemCoolDowns_[Obstacle::Type::ClearItem].currentTimer =
+      getInitCd(Obstacle::Type::ClearItem, 0.0f);
+  itemCoolDowns_[Obstacle::Type::CameraItem].currentTimer =
+      getInitCd(Obstacle::Type::CameraItem, kCameraInitialCooldown);
+  itemCoolDowns_[Obstacle::Type::BossItem].currentTimer =
+      getInitCd(Obstacle::Type::BossItem, kBossInitialCooldown);
 }
 
 void StageSettings::Reset() {
@@ -1661,6 +2022,9 @@ void StageSettings::Reset() {
   isOneLaneWaveSessionActive_ = false;
   oneLaneSpawnedWaves_ = 0;
   oneLaneClearedWaves_ = 0;
+  oneLaneScriptCursor_ = 0;
+  extraWaveSpacingDistance_ = 0.0f;
+  currentRunDistance_ = 0.0f;
 
   consecutiveNoSpawnCount_ = 0; // 連続空ウェーブ回数をリセット
 
@@ -1681,8 +2045,9 @@ void StageSettings::Reset() {
     RebuildChunkRow(i, kDefaultLaneCount, z, IdentityMatrix());
   }
 
-  // 海に浮かぶ流氷のリセット
+  // 海に浮かぶ流氷・外部JSON配置背景物のリセット
   ResetDriftIce();
+  ResetPlacedBackgroundObjects();
 
   // 障害物を全て非アクティブに
   for (int i = 0; i < kMaxObstacles_; i++) {
@@ -1690,17 +2055,26 @@ void StageSettings::Reset() {
   }
   nextObstacleIndex_ = 0;
   // リセット後も間を空けずすぐに障害物が出現するように設定
-  distanceSinceLastSpawn_ = (std::max)(0.0f, obstacleInterval_ - kResetSpawnLeadDistance);
+  distanceSinceLastSpawn_ = (std::max)(
+      0.0f, obstacleInterval_ - spawnScript_.resetSpawnLeadDistance);
   distanceSinceLastCameraItem_ = 0.0f;
 
   // アイテムのクールタイムをリセット（秒単位）
-  itemCoolDowns_[Obstacle::Type::Bonus].currentTimer = 0.0f;
-  itemCoolDowns_[Obstacle::Type::BarrierItem].currentTimer = 0.0f;
-  itemCoolDowns_[Obstacle::Type::ClearItem].currentTimer = 0.0f;
+  auto getInitCd = [this](Obstacle::Type t, float fallback) -> float {
+    auto it = spawnScript_.itemInitialCooldowns.find(t);
+    return (it != spawnScript_.itemInitialCooldowns.end()) ? it->second
+                                                           : fallback;
+  };
+  itemCoolDowns_[Obstacle::Type::Bonus].currentTimer =
+      getInitCd(Obstacle::Type::Bonus, 0.0f);
+  itemCoolDowns_[Obstacle::Type::BarrierItem].currentTimer =
+      getInitCd(Obstacle::Type::BarrierItem, 0.0f);
+  itemCoolDowns_[Obstacle::Type::ClearItem].currentTimer =
+      getInitCd(Obstacle::Type::ClearItem, 0.0f);
   itemCoolDowns_[Obstacle::Type::CameraItem].currentTimer =
-      kCameraInitialCooldown; // 開始後すぐのカメラ変更を防ぐ猶予
+      getInitCd(Obstacle::Type::CameraItem, kCameraInitialCooldown);
   itemCoolDowns_[Obstacle::Type::BossItem].currentTimer =
-      kBossInitialCooldown; // 開始後すぐのボス突入を防ぐ猶予
+      getInitCd(Obstacle::Type::BossItem, kBossInitialCooldown);
 }
 
 float StageSettings::GetItemCoolDownDuration(Obstacle::Type type) const {
@@ -1951,6 +2325,58 @@ void StageSettings::ImGui() {
     if (ImGui::SliderFloat("水面・横幅スケール", &waterWidthScale,
                            50.0f, 400.0f, "%.0f m")) {
       SetWaterWidthScale(waterWidthScale);
+    }
+  }
+
+  // 外部データ制御（出現スクリプト＆背景配置・Blender JSON）
+  if (ImGui::CollapsingHeader(
+          "外部ファイル制御 (Spawn Script & Background/Blender JSON)",
+          ImGuiTreeNodeFlags_DefaultOpen)) {
+    ImGui::TextColored(ImVec4(0.3f, 0.9f, 1.0f, 1.0f),
+                       "[ 敵・障害物 出現スクリプト (StageSpawnScript.json) ]");
+    ImGui::Checkbox("外部出現スクリプトを使用", &spawnScript_.useScriptedWaves);
+    float scriptPct = spawnScript_.scriptedWaveChance * 100.0f;
+    if (ImGui::SliderFloat("スクリプトウェーブ採用率 (%)", &scriptPct, 0.0f,
+                           100.0f, "%.0f %%")) {
+      spawnScript_.scriptedWaveChance = scriptPct / 100.0f;
+    }
+    ImGui::Text("登録3レーンウェーブ数: %zu | 1レーン手順数: %zu | 走行距離: %.1f m",
+                spawnScript_.threeLaneWaves.size(),
+                spawnScript_.oneLaneSequence.size(), currentRunDistance_);
+    ImGui::Text("直近スポーンウェーブ: %s [%s]",
+                lastSpawnedWaveName_.c_str(), lastSpawnedWaveId_.c_str());
+    if (ImGui::Button("出現スクリプトを再読込 (StageSpawnScript.json)")) {
+      LoadSpawnScriptFromJson();
+    }
+
+    if (ImGui::TreeNode("スクリプトウェーブ即時テスト生成")) {
+      for (size_t i = 0; i < spawnScript_.threeLaneWaves.size(); ++i) {
+        const auto &w = spawnScript_.threeLaneWaves[i];
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::SmallButton(w.name.c_str())) {
+          int lc = GetLaneCountAtZ(spawnObstacleZ_);
+          int minL = GetMinLaneIndexAtZ(spawnObstacleZ_);
+          float lw = GetEffectiveLaneWidthAtZ(spawnObstacleZ_);
+          SpawnScriptedThreeLaneWave(spawnObstacleZ_, lc, minL, lw, -1,
+                                     Obstacle::Type::Bonus, &w);
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("(%s / 解放%.0fm〜)", w.id.c_str(), w.minDistance);
+        ImGui::PopID();
+      }
+      ImGui::TreePop();
+    }
+
+    ImGui::Separator();
+    ImGui::TextColored(
+        ImVec4(0.3f, 0.9f, 1.0f, 1.0f),
+        "[ 背景物配置・Blender出力JSON (StageBackgroundLayout.json) ]");
+    ImGui::Text("流氷ジェネレータ数: %zu | 外部/Blender配置背景物: %zu 個 | 波レイヤー: %zu",
+                driftIces_.size(), placedBgProps_.size(),
+                bgLayout_.oceanWaves.size());
+    if (ImGui::Button(
+            "背景配置・Blender JSONを再読込 (StageBackgroundLayout.json)")) {
+      LoadBackgroundLayoutFromJson();
     }
   }
 

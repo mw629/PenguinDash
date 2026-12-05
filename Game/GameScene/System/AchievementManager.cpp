@@ -5,7 +5,10 @@
 #include <Resource/Texture.h>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <imgui.h>
+#include <nlohmann/json.hpp>
 
 
 AchievementManager::AchievementManager() = default;
@@ -21,7 +24,144 @@ void AchievementManager::Initialize() {
   toastFrameTexture_ =
       tex.CreateTexture("Resources/Texture/UI/ui_card_frame_white.png");
 
-  RegisterDefaultAchievements();
+  if (!LoadFromJson(kDefaultAchievementsFilePath)) {
+    RegisterDefaultAchievements();
+  }
+}
+
+namespace {
+AchievementRarity ParseRarityString(const std::string &str) {
+  if (str == "Rare")
+    return AchievementRarity::Rare;
+  if (str == "SuperRare")
+    return AchievementRarity::SuperRare;
+  if (str == "Secret")
+    return AchievementRarity::Secret;
+  return AchievementRarity::Common;
+}
+
+ValueGetterFunc ResolveProgressMetricGetter(const std::string &metric) {
+  if (metric == "distance")
+    return [](const AchievementContext &c) { return c.distance; };
+  if (metric == "bonusEnemyHitCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.bonusEnemyHitCount);
+    };
+  if (metric == "score")
+    return [](const AchievementContext &c) { return c.score; };
+  if (metric == "jumpCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.jumpCount);
+    };
+  if (metric == "rollCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.rollCount);
+    };
+  if (metric == "laneChangeCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.laneChangeCount);
+    };
+  if (metric == "oneLaneClearCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.oneLaneClearCount);
+    };
+  if (metric == "unMovedTime")
+    return [](const AchievementContext &c) { return c.unMovedTime; };
+  if (metric == "barrierBlockCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.barrierBlockCount);
+    };
+  if (metric == "clearBombCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.clearBombCount);
+    };
+  if (metric == "itemGetCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.itemGetCount);
+    };
+  if (metric == "playTime")
+    return [](const AchievementContext &c) { return c.playTime; };
+  if (metric == "bossReflectCount")
+    return [](const AchievementContext &c) {
+      return static_cast<float>(c.bossReflectCount);
+    };
+  return nullptr;
+}
+
+AchievementConditionFunc ResolveConditionMetricFunc(const std::string &metric) {
+  if (metric == "isOneLaneMode")
+    return [](const AchievementContext &c) { return c.isOneLaneMode; };
+  if (metric == "isBossBattle")
+    return [](const AchievementContext &c) { return c.isBossBattle; };
+  if (metric == "isBossDefeated")
+    return [](const AchievementContext &c) { return c.isBossDefeated; };
+  if (metric == "isFirstPerson")
+    return [](const AchievementContext &c) { return c.isFirstPerson; };
+  if (metric == "isDistanceFirstPlace")
+    return [](const AchievementContext &c) { return c.isDistanceFirstPlace; };
+  return nullptr;
+}
+} // namespace
+
+bool AchievementManager::LoadFromJson(const std::string &filePath) {
+  try {
+    if (!std::filesystem::exists(filePath)) {
+      return false;
+    }
+    std::ifstream ifs(filePath);
+    if (!ifs.is_open()) {
+      return false;
+    }
+    nlohmann::json root;
+    ifs >> root;
+    ifs.close();
+
+    if (!root.contains("achievements") || !root["achievements"].is_array() ||
+        root["achievements"].empty()) {
+      return false;
+    }
+
+    achievements_.clear();
+    activeNotifications_.clear();
+    pendingNotifications_.clear();
+    totalScoreEarned_ = 0.0f;
+
+    for (const auto &aj : root["achievements"]) {
+      if (!aj.is_object())
+        continue;
+      std::string id = aj.value("id", "");
+      std::string title = aj.value("title", id);
+      std::string desc = aj.value("description", "");
+      float reward = aj.value("scoreReward", 0.0f);
+      std::string kind = aj.value("kind", "progress");
+      std::string metric = aj.value("metric", "");
+      AchievementRarity rarity =
+          ParseRarityString(aj.value("rarity", std::string("Common")));
+
+      if (id.empty() || metric.empty())
+        continue;
+
+      if (kind == "condition") {
+        auto condFunc = ResolveConditionMetricFunc(metric);
+        if (condFunc) {
+          RegisterCondition(id, title, desc, reward, std::move(condFunc),
+                            rarity);
+        }
+      } else {
+        auto getter = ResolveProgressMetricGetter(metric);
+        if (getter) {
+          float targetVal = aj.value("targetValue", 1.0f);
+          std::string unit = aj.value("unit", "");
+          RegisterProgress(id, title, desc, reward, targetVal,
+                           std::move(getter), unit, rarity);
+        }
+      }
+    }
+
+    return !achievements_.empty();
+  } catch (const std::exception &) {
+    return false;
+  }
 }
 
 Achievement *
@@ -541,6 +681,10 @@ void AchievementManager::ImGui(const AchievementContext &ctx,
     ImGui::SameLine();
     if (ImGui::Button("全実績をリセット")) {
       Reset();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("実績JSON再読込")) {
+      LoadFromJson();
     }
 
     ImGui::Separator();

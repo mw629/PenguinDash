@@ -64,6 +64,10 @@ private:
   float countdownTimer_ = 0.0f;
   float prepDuration_ = 0.0f;
   float totalDuration_ = 0.0f;
+  float titlePrepDuration_ = kTitlePrepDuration;
+  float restartPrepDuration_ = kRestartPrepDuration;
+  float countdownStepDuration_ = kCountdownStepDuration;
+  float goDuration_ = kGoDuration;
   int lastCountStep_ = -1;
   Transform titleExitStartCamTransform_;
 
@@ -124,7 +128,7 @@ public:
   bool IsGoStarted() const {
     if (countdownMode_ == CountdownMode::None)
       return true;
-    return countdownTimer_ >= (prepDuration_ + 3.0f * kCountdownStepDuration);
+    return countdownTimer_ >= (prepDuration_ + 3.0f * countdownStepDuration_);
   }
 
   /// <summary>
@@ -136,7 +140,9 @@ public:
 
   CountdownMode GetCountdownMode() const { return countdownMode_; }
   float GetExitTimer() const { return countdownTimer_; }
-  float GetExitDuration() const { return kTitleExitDuration; }
+  float GetExitDuration() const {
+    return titlePrepDuration_ + 3.0f * countdownStepDuration_ + goDuration_;
+  }
 
   /// <summary>
   /// カウントダウンタイマーおよびスプライトアニメーションの更新
@@ -207,4 +213,14 @@ public:
   void SetTitleCameraHeight(float height) { titleCameraHeight_ = height; }
   float GetTitleTargetOffsetY() const { return titleTargetOffsetY_; }
   void SetTitleTargetOffsetY(float offset) { titleTargetOffsetY_ = offset; }
+
+  // カウントダウン演出時間パラメータ（外部JSON調整対応）
+  float GetTitlePrepDuration() const { return titlePrepDuration_; }
+  void SetTitlePrepDuration(float d) { titlePrepDuration_ = (d >= 0.0f) ? d : 0.0f; }
+  float GetRestartPrepDuration() const { return restartPrepDuration_; }
+  void SetRestartPrepDuration(float d) { restartPrepDuration_ = (d >= 0.0f) ? d : 0.0f; }
+  float GetCountdownStepDuration() const { return countdownStepDuration_; }
+  void SetCountdownStepDuration(float d) { countdownStepDuration_ = (d > 0.1f) ? d : 0.1f; }
+  float GetGoDuration() const { return goDuration_; }
+  void SetGoDuration(float d) { goDuration_ = (d > 0.1f) ? d : 0.1f; }
 };

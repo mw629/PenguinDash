@@ -2,6 +2,7 @@
 #include <Entity/Obstacle.h>
 #include <Math/Calculation.h>
 #include <functional>
+#include <string>
 #include <vector>
 
 class Boss;
@@ -26,6 +27,31 @@ public:
     int lane = 0; // 0:左, 1:中央, 2:右
     Obstacle::Type type = Obstacle::Type::BossAttack;
   };
+
+  struct ScriptedAttackCommand {
+    float delayFrames = 0.0f;
+    int fixedLane = -1; // 0..2 の固定レーン（-1 なら laneMode を使用）
+    std::string laneMode = "random"; // "random", "safe", "reflect", "other", "all", "randomEdge"
+    Obstacle::Type type = Obstacle::Type::BossAttack;
+  };
+
+  struct ScriptedBossPattern {
+    std::string id;
+    std::string name;
+    bool allowMirror = false;
+    float intervalMultiplier = 1.0f;
+    std::vector<ScriptedAttackCommand> attacks;
+  };
+
+  struct BossHpPhaseConfig {
+    std::string name;
+    int minHp = 0;
+    float attackIntervalMultiplier = 1.0f;
+    std::vector<std::string> patternIds;
+  };
+
+  static constexpr const char *kDefaultBossConfigPath =
+      "Resources/Json/GameScene/BossAttackPatterns.json";
 
 private:
 
@@ -68,10 +94,31 @@ private:
   int lastPatternIndex_ = -1;
   PatternType currentPattern_ = PatternType::Standard;
 
+  // 外部JSON（BossAttackPatterns.json）駆動パラメータ・スクリプト
+  float attackIntervalFrames_ = kAttackIntervalFrames;
+  float currentEffectiveInterval_ = kAttackIntervalFrames;
+  float bossAABBSize_ = kBossAABBSize;
+  float attackReflectMaxZ_ = kAttackReflectMaxZ;
+  float reflectHitMinProgress_ = kReflectHitMinProgress;
+  float spawnYNormal_ = kBaseSpawnY;
+  float spawnYReflectable_ = kBaseSpawnY;
+  float spawnYLow_ = 2.5f;
+  float spawnYHigh_ = 4.6f;
+
+  bool useScriptedPatterns_ = false;
+  std::vector<ScriptedBossPattern> scriptedPatterns_;
+  std::vector<BossHpPhaseConfig> hpPhases_;
+  std::string lastScriptedPatternId_;
+  std::string currentPatternName_ = "通常";
+
 private:
   static const IBossAttackPattern *ResolvePattern(PatternType pattern);
   void EnqueuePattern(PatternType pattern);
   void EnqueuePattern(const IBossAttackPattern &pattern);
+  void EnqueueScriptedPattern(const ScriptedBossPattern &pattern,
+                              float phaseIntervalMult = 1.0f);
+  const ScriptedBossPattern *FindScriptedPattern(const std::string &id) const;
+  void TriggerNextPatternByHP(int bossHP);
   void SpawnAttack(StageSettings *stageSettings, int lane, Obstacle::Type type);
   PatternType SelectNextPattern(int bossHP);
 
@@ -95,6 +142,17 @@ public:
   void Update(float timeScale, Boss *boss, StageSettings *stageSettings,
               GameSceneEffect *effectManager,
               GameCameraController *cameraController = nullptr);
+
+  /// <summary>
+  /// ボスステータス・攻撃パターンスクリプトを外部JSONから読み込む
+  /// </summary>
+  bool LoadConfigFromJson(const std::string &filePath = kDefaultBossConfigPath,
+                          Boss *boss = nullptr);
+
+  /// <summary>
+  /// 指定IDの外部スクリプト攻撃パターンを即時発動
+  /// </summary>
+  bool TriggerScriptedPattern(const std::string &patternId);
 
   /// <summary>
   /// 指定した攻撃パターンを即時発動（デバッグ用・テスト用）

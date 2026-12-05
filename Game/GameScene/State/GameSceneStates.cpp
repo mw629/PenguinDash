@@ -261,8 +261,8 @@ std::unique_ptr<IGameSceneState> PlayingSceneState::Update(GameScene &scene) {
       titleDir->GetCountdownMode() == TitleDirector::CountdownMode::Restart) {
     if (titleDir->IsInputAllowed()) {
       if (stage->GetScrollAcceleration() == 0.0f) {
-        stage->SetScrollAcceleration(GameScene::kPlayScrollAcceleration);
-        stage->ClearObstacles(GameScene::kStartObstacleClearDistance);
+        stage->SetScrollAcceleration(scene.GetPlayScrollAcceleration());
+        stage->ClearObstacles(scene.GetStartObstacleClearDistance());
         stage->SetSpawningPaused(false);
         player->SetInputEnabled(true);
         SoundManager::GetInstance()->PlayBGM(SoundManager::BGM::Play);

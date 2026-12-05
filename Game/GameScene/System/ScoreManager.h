@@ -12,6 +12,7 @@ private:
   float currentScore_ = 0.0f;
   int bonusEnemyHitCount_ = 0;
   float achievementBonusScore_ = 0.0f;
+  float bonusScoreMultiplier_ = kBonusScoreMultiplier;
 
   float topRankings_[kRankingCount] = {0.0f, 0.0f, 0.0f};
   float topScoreRankings_[kRankingCount] = {0.0f, 0.0f, 0.0f};
@@ -76,6 +77,10 @@ public:
   float GetCurrentScore() const { return currentScore_; }
   int GetBonusEnemyHitCount() const { return bonusEnemyHitCount_; }
   float GetAchievementBonusScore() const { return achievementBonusScore_; }
+  float GetBonusScoreMultiplier() const { return bonusScoreMultiplier_; }
+  void SetBonusScoreMultiplier(float mult) {
+    bonusScoreMultiplier_ = (mult >= 0.0f) ? mult : 0.0f;
+  }
 
   const float *GetTopRankings() const { return topRankings_; }
   const float *GetTopScoreRankings() const { return topScoreRankings_; }
