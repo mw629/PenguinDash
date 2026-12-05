@@ -193,6 +193,7 @@ private:
   };
 
   bool isHit_ = false;
+  bool isOneLaneWave_ = false;                // 1レーンモードのウェーブ集計対象フラグ
   bool isReflected_ = false;                  // ボスへの跳ね返しフラグ
   Vector3 reflectedTarget_{0.0f, 0.0f, 0.0f}; // 跳ね返された際の目標座標
   Vector3 reflectStartPos_{0.0f, 0.0f, 0.0f}; // 跳ね返された瞬間の座標
@@ -325,11 +326,15 @@ public:
   /// </summary>
   void Deactivate() {
     isActive_ = false;
+    isOneLaneWave_ = false;
     isFalling_ = false;
     justLanded_ = false;
     isReflected_ = false;
     reflectTimer_ = 0.0f;
   }
+
+  void SetOneLaneWave(bool isWave) { isOneLaneWave_ = isWave; }
+  bool IsOneLaneWave() const { return isOneLaneWave_; }
 
   // ゲッター・ライティング・鏡面反射設定
   void SetLighting(bool enabled);

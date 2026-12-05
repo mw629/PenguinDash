@@ -22,18 +22,14 @@ public:
 /// 1レーン（右サイドビュー）モードステート
 /// </summary>
 class OneLanePlayingState final : public IPlayingState {
-private:
-  static constexpr float kOneLaneTotalDistance = 200.0f;
-  float rightSideDistance_ = 0.0f;
-
 public:
   PlayingState GetType() const override { return PlayingState::OneLane; }
   void Enter(GameScene &scene, PlayingState prevState, Transform &outTarget,
              int &outLaneCount) override;
+  void Exit(GameScene &scene, PlayingState nextState) override;
   std::unique_ptr<IPlayingState> Update(GameScene &scene, float timeScale,
                                         float scoreScrollSpeed) override;
   bool IsOneLaneMode() const override { return true; }
-  float GetRightSideDistance() const override { return rightSideDistance_; }
 };
 
 /// <summary>

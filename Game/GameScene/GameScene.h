@@ -235,10 +235,6 @@ public:
   bool IsOneLaneMode() const {
     return currentPlayingState_ && currentPlayingState_->IsOneLaneMode();
   }
-  float GetRightSideDistance() const {
-    return currentPlayingState_ ? currentPlayingState_->GetRightSideDistance()
-                                : 0.0f;
-  }
 
   // ゲーム進行制御
   void ResetGame();

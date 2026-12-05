@@ -93,11 +93,12 @@ void StageSettings::CalculateNextObstacleInterval() {
   int currentLaneCount = GetLaneCountAtZ(spawnObstacleZ_);
   bool isOneLane = (currentLaneCount == 1 || targetLaneCount_ == 1);
 
-  // 1レーン時は横移動がなく、ジャンプ/ローリングの連続回避アクションになるため、
-  // アクション所要フレームおよび猶予フレームを短縮してテンポよく障害物が流れるようにする
-  float minGrace = isOneLane ? (minGraceFrames_ * 0.4f) : minGraceFrames_;
-  float maxGrace = isOneLane ? (maxGraceFrames_ * 0.5f) : maxGraceFrames_;
-  float baseAction = isOneLane ? (baseActionFrames_ * 0.65f) : baseActionFrames_;
+  // 1レーン時は横移動による回避ができずジャンプ/ローリングの連続判断が必要なため、
+  // 通常より障害物の出現間隔（幅）を広げて難易度を緩和する
+  float intervalMult = isOneLane ? oneLaneObstacleIntervalMultiplier_ : 1.0f;
+  float minGrace = minGraceFrames_ * intervalMult;
+  float maxGrace = maxGraceFrames_ * intervalMult;
+  float baseAction = baseActionFrames_ * intervalMult;
 
   // 猶予フレームを最小〜最大の間でランダムに選定（等間隔にならないようにバリエーションを持たせる）
   float graceFrames = minGrace;
@@ -120,10 +121,10 @@ void StageSettings::CalculateNextObstacleInterval() {
   // 速度が高速になってもアクション完了＋最小猶予フレームを下回らないよう上限を動的ガード
   float minRequiredDistance =
       effectiveSpeed * (baseAction + minGrace);
-  float minDistance =
-      isOneLane ? (minObstacleDistance_ * 0.7f) : minObstacleDistance_;
+  float minDistance = minObstacleDistance_ * intervalMult;
+  float maxDistance = maxObstacleDistance_ * intervalMult;
   float dynamicMaxDistance =
-      (std::max)(maxObstacleDistance_, minRequiredDistance);
+      (std::max)(maxDistance, minRequiredDistance);
 
   obstacleInterval_ =
       (std::min)((std::max)(minDistance, calculatedDistance),
@@ -207,19 +208,35 @@ void StageSettings::SetLaneCountImmediate(int count, Matrix4x4 view) {
   isDirty_ = true;
 }
 
+void StageSettings::EndOneLaneWaveSession() {
+  isOneLaneWaveSessionActive_ = false;
+  for (int i = 0; i < kMaxObstacles_; i++) {
+    if (obstacles_[i]) {
+      obstacles_[i]->SetOneLaneWave(false);
+    }
+  }
+}
+
 void StageSettings::SetupOneLaneInitialObstacles() {
+  // 1レーンモードのウェーブ集計セッションを開始
+  isOneLaneWaveSessionActive_ = true;
+  oneLaneSpawnedWaves_ = 0;
+  oneLaneClearedWaves_ = 0;
+
   // プレイヤーは Z ≈ 0 にいる。
   // 1レーン移行開始時、奥（kLaneChangeHorizonZ = 45m 以上）から1レーンの床が出現して流れてくる。
-  // 実際に1レーンとなった最初の床チャンクのZ座標を基準に、最初の3ウェーブ分（最低25m）奥から配置を開始する。
-  // これにより、1レーンの床がプレイヤー足元に届く前に新規障害物が Z <= 15m に入ってカメラ移動がロックされるのを防ぎ、
-  // カメラが切り替わった直後も3ウェーブ分の安全区間（準備時間）を確保する。
+  // 実際に1レーンとなった最初の床チャンクのZ座標を基準に安全区間を確保して配置を開始する。
   float currentLaneWidth = GetEffectiveLaneWidthAtZ(0.0f);
   int lane = 0;
   float x = static_cast<float>(lane) * currentLaneWidth;
 
   float currentSpeed = (std::max)(scrollSpeed_, kMinEffectiveSpeed);
-  // 約25〜30フレーム間隔（速度0.2なら 約5〜7m間隔）で連続配置
-  float spacing = (std::max)(minObstacleDistance_ * 0.8f, currentSpeed * 28.0f);
+  // 通常時の平均回避間隔に1レーン用倍率を掛け、通常よりゆとりのある間隔で配置
+  float avgNormalFrames =
+      baseActionFrames_ + (minGraceFrames_ + maxGraceFrames_) * 0.5f;
+  float spacing =
+      (std::max)(minObstacleDistance_, currentSpeed * avgNormalFrames) *
+      oneLaneObstacleIntervalMultiplier_;
 
   // 実際に1レーンに切り替わった最初のチャンクのZ座標を取得
   float firstOneLaneZ = -1.0f;
@@ -239,23 +256,29 @@ void StageSettings::SetupOneLaneInitialObstacles() {
     firstOneLaneZ = kLaneChangeHorizonZ;
   }
 
-  // 1レーン突入後の最初の3ウェーブ分（ボーナスアイテムのZオフセット-5mも考慮し最低25m）を安全区間にする
-  float safeLeadDistance = (std::max)(3.0f * spacing, 25.0f);
+  // 1レーン突入後の最初の安全区間（ボーナスアイテムのZオフセット-5mも考慮し最低25m）を確保
+  float safeLeadDistance = (std::max)(2.0f * spacing, 25.0f);
   float startZ = firstOneLaneZ + safeLeadDistance;
 
   // 既存の障害物のうち、プレイヤー直近（Z <= 15.0f）の障害物は回避中の可能性があるため残し、
   // それより奥にある古い未ヒット障害物・アイテムは非アクティブ化して安全区間を確実に確保
   for (int i = 0; i < kMaxObstacles_; i++) {
-    if (obstacles_[i] && obstacles_[i]->GetIsActive() &&
-        !obstacles_[i]->GetIsHit()) {
-      if (obstacles_[i]->GetTransform().translate.z > 15.0f) {
-        obstacles_[i]->Deactivate();
+    if (obstacles_[i]) {
+      obstacles_[i]->SetOneLaneWave(false);
+      if (obstacles_[i]->GetIsActive() && !obstacles_[i]->GetIsHit()) {
+        if (obstacles_[i]->GetTransform().translate.z > 15.0f) {
+          obstacles_[i]->Deactivate();
+        }
       }
     }
   }
 
   int pattern = 0;
   for (float z = startZ; z <= spawnObstacleZ_; z += spacing) {
+    if (oneLaneSpawnedWaves_ >= oneLaneTotalWaves_) {
+      break;
+    }
+
     Obstacle::Type type = Obstacle::Type::Low;
     float y = kObstacleSpawnYLow;
 
@@ -275,6 +298,10 @@ void StageSettings::SetupOneLaneInitialObstacles() {
 
     obstacles_[nextObstacleIndex_]->SetType(type);
     obstacles_[nextObstacleIndex_]->Spawn(x, y, z);
+    if (type != Obstacle::Type::Bonus) {
+      obstacles_[nextObstacleIndex_]->SetOneLaneWave(true);
+      oneLaneSpawnedWaves_++;
+    }
     nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
   }
 
@@ -1297,6 +1324,22 @@ void StageSettings::Update(Matrix4x4 view, float timeScale, float waterTime) {
   for (int i = 0; i < kMaxObstacles_; i++) {
     obstacles_[i]->StageUpdate(view, currentScroll);
   }
+
+  // 1レーンモードのウェーブ突破カウント更新
+  if (isOneLaneWaveSessionActive_) {
+    for (int i = 0; i < kMaxObstacles_; i++) {
+      if (obstacles_[i] && obstacles_[i]->IsOneLaneWave()) {
+        bool passedPlayer =
+            obstacles_[i]->GetTransform().translate.z < kOneLaneWavePassZ;
+        bool clearedByAction =
+            obstacles_[i]->GetIsHit() || !obstacles_[i]->GetIsActive();
+        if (passedPlayer || clearedByAction) {
+          obstacles_[i]->SetOneLaneWave(false);
+          oneLaneClearedWaves_++;
+        }
+      }
+    }
+  }
 }
 
 void StageSettings::EditorUpdate(Matrix4x4 view, float waterTime) {
@@ -1381,6 +1424,13 @@ void StageSettings::SpawnObstacles(float z) {
   int currentLaneCount = GetLaneCountAtZ(z);
   int currentMinLane = GetMinLaneIndexAtZ(z);
   float currentLaneWidth = GetEffectiveLaneWidthAtZ(z);
+
+  // 1レーンウェーブ管理中：規定ウェーブ数を生成済み、または1レーン床が未到達なら追加スポーンしない
+  if (isOneLaneWaveSessionActive_) {
+    if (currentLaneCount != 1 || oneLaneSpawnedWaves_ >= oneLaneTotalWaves_) {
+      return;
+    }
+  }
 
   // === 狭まる区間の専用処理 ===
   if (isNarrowingSection_ && currentLaneCount == 3) {
@@ -1558,6 +1608,11 @@ void StageSettings::SpawnObstacles(float z) {
       obstacles_[nextObstacleIndex_]->SetType(type);
       obstacles_[nextObstacleIndex_]->Spawn(x, y, z);
 
+      if (currentLaneCount == 1 && isOneLaneWaveSessionActive_) {
+        obstacles_[nextObstacleIndex_]->SetOneLaneWave(true);
+        oneLaneSpawnedWaves_++;
+      }
+
       // 次のインデックスへ（リングバッファ的に使う）
       nextObstacleIndex_ = (nextObstacleIndex_ + 1) % kMaxObstacles_;
     }
@@ -1572,6 +1627,8 @@ void StageSettings::ClearObstacles(float safeDistance) {
     }
   }
   nextObstacleIndex_ = 0;
+  oneLaneSpawnedWaves_ = 0;
+  oneLaneClearedWaves_ = 0;
 
   // ゲーム開始直後に安全に走れる助走区間（約15m）を設ける
   distanceSinceLastSpawn_ = -safeDistance;
@@ -1592,6 +1649,9 @@ void StageSettings::Reset() {
   isGameOver_ = false;
   isNarrowingSection_ = false;
   isSpawningPaused_ = false;
+  isOneLaneWaveSessionActive_ = false;
+  oneLaneSpawnedWaves_ = 0;
+  oneLaneClearedWaves_ = 0;
 
   consecutiveNoSpawnCount_ = 0; // 連続空ウェーブ回数をリセット
 
@@ -1721,6 +1781,24 @@ void StageSettings::ImGui() {
         minDistance = maxDistance;
       SetMinObstacleDistance(minDistance);
       SetMaxObstacleDistance(maxDistance);
+    }
+
+    float oneLaneIntervalMult = GetOneLaneObstacleIntervalMultiplier();
+    if (ImGui::SliderFloat("1レーン時障害物間隔倍率", &oneLaneIntervalMult,
+                           0.5f, 3.0f, "%.2fx")) {
+      SetOneLaneObstacleIntervalMultiplier(oneLaneIntervalMult);
+      CalculateNextObstacleInterval();
+    }
+
+    int oneLaneTotalWaves = GetOneLaneTotalWaves();
+    if (ImGui::SliderInt("1レーン終了ウェーブ数", &oneLaneTotalWaves, 1, 30,
+                         "%d ウェーブ")) {
+      SetOneLaneTotalWaves(oneLaneTotalWaves);
+    }
+    if (isOneLaneWaveSessionActive_) {
+      ImGui::Text("  1レーン進行状況: 突破 %d / %d (生成済 %d)",
+                  oneLaneClearedWaves_, oneLaneTotalWaves_,
+                  oneLaneSpawnedWaves_);
     }
 
     float baseActionFrames = GetBaseActionFrames();

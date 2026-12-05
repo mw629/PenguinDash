@@ -221,6 +221,8 @@
         "obstacleEnvironmentCoefficient": 1.0,
         "obstacleEnvironmentReflection": true,
         "obstacleLighting": true,
+        "oneLaneObstacleIntervalMultiplier": 1.5,
+        "oneLaneTotalWaves": 10,
         "oneLaneWidthMultiplier": 1.0,
         "roadColor": [
             1.0,

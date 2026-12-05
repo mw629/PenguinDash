@@ -501,14 +501,14 @@ void GameHUD::DrawPlayingHUD(Draw &draw, const GameHUDContext &ctx) {
                       Vector4(0.8f, 0.85f, 0.9f, 0.85f), true,
                       Vector4(0.0f, 0.0f, 0.0f, 1.0f), 0.06f);
 
-  // 右上: 1レーン時のみ残り距離を表示
+  // 右上: 1レーン時のみ残りウェーブ数を表示
   if (ctx.playingState == PlayState_OneLane) {
-    float remainDist = (kOneLaneTotalDistance - ctx.rightSideDistance > 0.0f)
-                           ? (kOneLaneTotalDistance - ctx.rightSideDistance)
-                           : 0.0f;
+    int remainWaves = (ctx.oneLaneTotalWaves - ctx.oneLaneClearedWaves > 0)
+                          ? (ctx.oneLaneTotalWaves - ctx.oneLaneClearedWaves)
+                          : 0;
     char oneLaneBuf[64];
-    snprintf(oneLaneBuf, sizeof(oneLaneBuf), "[ 1-LANE DASH: 残り %.0f m ]",
-             remainDist);
+    snprintf(oneLaneBuf, sizeof(oneLaneBuf), "[ 1-LANE DASH: 残り %d WAVE ]",
+             remainWaves);
 
     const float rightW = kOneLanePanelSize.x;
     const float rightH = kOneLanePanelSize.y;

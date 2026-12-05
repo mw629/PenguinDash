@@ -26,7 +26,8 @@ struct GameHUDContext {
   const float *topRankings = nullptr;
   const float *topScoreRankings = nullptr;
   bool isOneLaneMode = false;
-  float rightSideDistance = 0.0f;
+  int oneLaneClearedWaves = 0;
+  int oneLaneTotalWaves = 10;
   Boss *boss = nullptr;
   StageSettings *stageSettings = nullptr;
   int reflectLane = -1;
@@ -104,7 +105,6 @@ public:
 private:
   static constexpr float kSpeedDisplayMultiplier = 300.0f;
   static constexpr int kSpeedBarSegments = 10;
-  static constexpr float kOneLaneTotalDistance = 200.0f;
   static constexpr float kDefaultGuideAlpha = 1.0f;
 
   // プレイ中ステータスパネル
@@ -124,7 +124,7 @@ private:
   static constexpr Vector4 kPanelBorderColor = {0.2f, 0.6f, 0.9f, 0.9f};
 
   // 1レーンパネル
-  static constexpr Vector2 kOneLanePanelSize = {275.0f, 46.0f};
+  static constexpr Vector2 kOneLanePanelSize = {320.0f, 46.0f};
   static constexpr float kOneLaneMarginRight = 20.0f;
   static constexpr float kOneLanePanelY = 15.0f;
 

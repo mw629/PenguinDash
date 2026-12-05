@@ -639,6 +639,7 @@ void Obstacle::Spawn(float x, float y, float z) {
   }
   isActive_ = true;
   isHit_ = false; // 初期化
+  isOneLaneWave_ = false;
   isReflected_ = false;
   reflectTimer_ = 0.0f;
   if (currentModel_) {

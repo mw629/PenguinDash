@@ -65,7 +65,6 @@ void OneLanePlayingState::Enter(GameScene &scene, PlayingState /*prevState*/,
                                 Transform &outTarget, int &outLaneCount) {
   outTarget = GameCameraController::kDefaultRightSideViewTransform;
   outLaneCount = GameScene::kOneLaneCount;
-  rightSideDistance_ = 0.0f;
 
   if (auto *boss = scene.GetBoss()) {
     boss->Reset();
@@ -82,14 +81,20 @@ void OneLanePlayingState::Enter(GameScene &scene, PlayingState /*prevState*/,
   }
 }
 
+void OneLanePlayingState::Exit(GameScene &scene, PlayingState /*nextState*/) {
+  if (auto *stage = scene.GetStageSettings()) {
+    stage->EndOneLaneWaveSession();
+  }
+}
+
 std::unique_ptr<IPlayingState>
-OneLanePlayingState::Update(GameScene &scene, float timeScale,
-                            float scoreScrollSpeed) {
+OneLanePlayingState::Update(GameScene &scene, float /*timeScale*/,
+                            float /*scoreScrollSpeed*/) {
   auto *cam = scene.GetCameraController();
-  // カメラトランジション中および待機中は距離を加算しない
-  if (cam && !cam->IsTransitioning() && !cam->IsTransitionPending()) {
-    rightSideDistance_ += scoreScrollSpeed * timeScale;
-    if (rightSideDistance_ >= kOneLaneTotalDistance) {
+  auto *stage = scene.GetStageSettings();
+  // カメラトランジション中および待機中は終了遷移を行わない
+  if (stage && cam && !cam->IsTransitioning() && !cam->IsTransitionPending()) {
+    if (stage->IsOneLaneWavesCompleted()) {
       scene.AddOneLaneClearCount();
       return std::make_unique<ThreeLanePlayingState>(false);
     }

@@ -1,5 +1,7 @@
 #include "GameSceneEffect.h"
 #include "Graphics/Render/Draw.h"
+#include "Graphics/Render/LineRenderer.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <imgui.h>
@@ -12,6 +14,7 @@ GameSceneEffect::GameSceneEffect() {
   landEffect_ = std::make_unique<Emitter>();
   slideEffect_ = std::make_unique<Emitter>();
   speedTrailEffect_ = std::make_unique<Emitter>();
+  oneLaneWindEffect_ = std::make_unique<Emitter>();
   itemGetEffect_ = std::make_unique<Emitter>();
   obstacleBreakEffect_ = std::make_unique<Emitter>();
   playerHitEffect_ = std::make_unique<Emitter>();
@@ -90,6 +93,36 @@ void GameSceneEffect::Initialize() {
   speedTrailEffect_->SetLoop(true);
   speedTrailEffect_->SetSaveFileName("SpeedTrailparticle");
   speedTrailBaseVelocityZ_ = speedTrailEffect_->GetMovementData().baseVelocity.z;
+
+  // 1レーン時・プレイヤー後方(-Z)への風パーティクル
+  oneLaneWindEffect_->Initialize();
+  oneLaneWindEffect_->LoadFromJson("OneLaneWindparticle");
+  oneLaneWindEffect_->SetName("OneLane Wind Effect");
+  oneLaneWindEffect_->generatorBehavior = nullptr;
+  oneLaneWindEffect_->SetStop(true);
+  oneLaneWindEffect_->SetLoop(true);
+  oneLaneWindEffect_->SetSaveFileName("OneLaneWindparticle");
+  oneLaneWindBaseVelocityZ_ =
+      oneLaneWindEffect_->GetMovementData().baseVelocity.z;
+
+  // 1レーン時・3D流線風リボン＆ストリークの初期化
+  oneLaneWindRibbons_.clear();
+  oneLaneWindRibbons_.resize(kOneLaneWindRibbonCount);
+  const Vector3 kRibbonOffsets[kOneLaneWindRibbonCount] = {
+      {0.28f, 0.45f, -0.45f},
+      {-0.32f, 0.10f, -0.50f},
+      {0.35f, -0.15f, -0.45f},
+      {-0.22f, -0.45f, -0.55f},
+  };
+  for (int i = 0; i < kOneLaneWindRibbonCount; ++i) {
+    oneLaneWindRibbons_[i].offset = kRibbonOffsets[i];
+    oneLaneWindRibbons_[i].wavePhase = static_cast<float>(i) * 1.57f;
+    oneLaneWindRibbons_[i].waveAmpY = 0.06f + 0.02f * static_cast<float>(i % 2);
+    oneLaneWindRibbons_[i].waveAmpX = 0.03f + 0.015f * static_cast<float>((i + 1) % 2);
+    oneLaneWindRibbons_[i].waveFreq = 6.5f + static_cast<float>(i) * 0.9f;
+  }
+  oneLaneWindStreaks_.clear();
+  oneLaneWindStreaks_.resize(kOneLaneWindStreakCount);
 
   // アイテム取得スパークル
   itemGetEffect_->Initialize();
@@ -175,6 +208,21 @@ void GameSceneEffect::PlayingUpdate(const Matrix4x4 &view,
     }
     speedTrailEffect_->Update(view);
   }
+  if (oneLaneWindEffect_) {
+    if (oneLaneWindActive_) {
+      Vector3 windPos = {playerPos.x, playerPos.y - 0.05f, playerPos.z - 0.6f};
+      oneLaneWindEffect_->SetPosition(windPos);
+      ParticleMovementData moveData = oneLaneWindEffect_->GetMovementData();
+      moveData.baseVelocity.z =
+          oneLaneWindBaseVelocityZ_ * oneLaneWindSpeedScale_;
+      oneLaneWindEffect_->SetMovementData(moveData);
+      oneLaneWindEffect_->SetStop(false);
+    } else {
+      oneLaneWindEffect_->SetStop(true);
+    }
+    oneLaneWindEffect_->Update(view);
+  }
+  UpdateOneLaneWindLines(playerPos, Engine::kDefaultDeltaTime);
   if (itemGetEffect_) {
     itemGetEffect_->Update(view);
   }
@@ -204,6 +252,12 @@ void GameSceneEffect::PlayerHitUpdate(const Matrix4x4 &view) {
     speedTrailEffect_->SetStop(true);
     speedTrailEffect_->Update(view);
   }
+  if (oneLaneWindEffect_) {
+    oneLaneWindActive_ = false;
+    oneLaneWindEffect_->SetStop(true);
+    oneLaneWindEffect_->Update(view);
+  }
+  UpdateOneLaneWindLines(lastPlayerPos_, Engine::kDefaultDeltaTime);
   if (itemGetEffect_) itemGetEffect_->Update(view);
   if (obstacleBreakEffect_) obstacleBreakEffect_->Update(view);
   if (playerHitEffect_) playerHitEffect_->Update(view);
@@ -220,6 +274,7 @@ void GameSceneEffect::EditorUpdate(const Matrix4x4 &view) {
   if (landEffect_) landEffect_->SettingWvp(view);
   if (slideEffect_) slideEffect_->SettingWvp(view);
   if (speedTrailEffect_) speedTrailEffect_->SettingWvp(view);
+  if (oneLaneWindEffect_) oneLaneWindEffect_->SettingWvp(view);
   if (itemGetEffect_) itemGetEffect_->SettingWvp(view);
   if (obstacleBreakEffect_) obstacleBreakEffect_->SettingWvp(view);
   if (playerHitEffect_) playerHitEffect_->SettingWvp(view);
@@ -451,6 +506,172 @@ void GameSceneEffect::UpdateBarrier(const Matrix4x4 &view,
   barrier_->SettingWvp(view);
 }
 
+void GameSceneEffect::ClearOneLaneWind() {
+  oneLaneWindActive_ = false;
+  oneLaneWindStreakSpawnTimer_ = 0.0f;
+  if (oneLaneWindEffect_) {
+    oneLaneWindEffect_->SetStop(true);
+  }
+  for (auto &ribbon : oneLaneWindRibbons_) {
+    ribbon.nodes.clear();
+  }
+  for (auto &streak : oneLaneWindStreaks_) {
+    streak.active = false;
+  }
+}
+
+void GameSceneEffect::UpdateOneLaneWindLines(const Vector3 &playerPos,
+                                             float deltaTime) {
+  oneLaneWindTimer_ += deltaTime;
+  float flowStepZ = 0.42f * oneLaneWindSpeedScale_;
+
+  // 1. プレイヤーの背中から後ろ(-Z)へたなびく流線ウィンドリボン更新
+  for (auto &ribbon : oneLaneWindRibbons_) {
+    for (auto &node : ribbon.nodes) {
+      node.pos.z -= flowStepZ;
+      node.age += deltaTime;
+      float waveY =
+          std::sin(oneLaneWindTimer_ * ribbon.waveFreq + ribbon.wavePhase +
+                   node.age * 14.0f) *
+          ribbon.waveAmpY * deltaTime * 2.5f;
+      float waveX =
+          std::cos(oneLaneWindTimer_ * (ribbon.waveFreq * 0.8f) +
+                   ribbon.wavePhase + node.age * 11.0f) *
+          ribbon.waveAmpX * deltaTime * 2.5f;
+      node.pos.y += waveY;
+      node.pos.x += waveX;
+    }
+
+    if (oneLaneWindActive_) {
+      WindRibbonNode head;
+      head.pos = {
+          playerPos.x + ribbon.offset.x,
+          playerPos.y + ribbon.offset.y +
+              std::sin(oneLaneWindTimer_ * ribbon.waveFreq + ribbon.wavePhase) *
+                  0.04f,
+          playerPos.z + ribbon.offset.z,
+      };
+      head.age = 0.0f;
+      ribbon.nodes.push_front(head);
+      while (ribbon.nodes.size() > kOneLaneWindRibbonMaxNodes) {
+        ribbon.nodes.pop_back();
+      }
+    } else if (!ribbon.nodes.empty()) {
+      // 終了時は先頭追加を止め、古い頂点から自然に消滅させる
+      while (!ribbon.nodes.empty() && ribbon.nodes.back().age > 0.35f) {
+        ribbon.nodes.pop_back();
+      }
+      if (!ribbon.nodes.empty()) {
+        ribbon.nodes.pop_back();
+      }
+    }
+  }
+
+  // 2. プレイヤー周囲から後ろ(-Z)へ勢いよく吹き抜ける独立風ストリーク更新
+  for (auto &streak : oneLaneWindStreaks_) {
+    if (!streak.active) {
+      continue;
+    }
+    streak.age += deltaTime;
+    streak.headPos.z -= streak.speed * oneLaneWindSpeedScale_;
+    if (streak.age >= streak.lifeTime) {
+      streak.active = false;
+    }
+  }
+
+  if (oneLaneWindActive_) {
+    oneLaneWindStreakSpawnTimer_ += deltaTime;
+    constexpr float kStreakSpawnInterval = 0.045f;
+    while (oneLaneWindStreakSpawnTimer_ >= kStreakSpawnInterval) {
+      oneLaneWindStreakSpawnTimer_ -= kStreakSpawnInterval;
+      for (auto &streak : oneLaneWindStreaks_) {
+        if (!streak.active) {
+          float randX =
+              (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * 1.5f;
+          float randY =
+              (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.45f) * 1.4f;
+          float randZ =
+              -0.25f - (static_cast<float>(std::rand() % 1000) / 1000.0f) * 0.7f;
+          streak.active = true;
+          streak.headPos = {playerPos.x + randX, playerPos.y + randY,
+                            playerPos.z + randZ};
+          streak.length =
+              2.2f + (static_cast<float>(std::rand() % 1000) / 1000.0f) * 2.4f;
+          streak.speed =
+              0.48f + (static_cast<float>(std::rand() % 1000) / 1000.0f) * 0.30f;
+          streak.age = 0.0f;
+          streak.lifeTime =
+              0.32f + (static_cast<float>(std::rand() % 1000) / 1000.0f) * 0.22f;
+          streak.wavePhase =
+              (static_cast<float>(std::rand() % 628) / 100.0f);
+          streak.waveAmp =
+              0.04f + (static_cast<float>(std::rand() % 100) / 1000.0f);
+          break;
+        }
+      }
+    }
+  }
+}
+
+void GameSceneEffect::DrawOneLaneWindLines(class Draw &draw) {
+  LineRenderer *lineRenderer = draw.GetLineRenderer();
+  if (!lineRenderer) {
+    return;
+  }
+
+  // 1. プレイヤー後方ウィンドリボン描画
+  for (const auto &ribbon : oneLaneWindRibbons_) {
+    if (ribbon.nodes.size() < 2) {
+      continue;
+    }
+    const size_t segCount = ribbon.nodes.size() - 1;
+    for (size_t i = 0; i < segCount; ++i) {
+      float t = static_cast<float>(i) / static_cast<float>(segCount);
+      // 先頭はスッと立ち上がり、後ろに向かって滑らかにフェードアウト
+      float fadeIn = (std::min)(1.0f, t * 5.0f);
+      float fadeOut = (1.0f - t) * (1.0f - t);
+      float alpha = 0.78f * fadeIn * fadeOut;
+      if (alpha <= 0.01f) {
+        continue;
+      }
+      Vector4 color = {0.82f + 0.16f * (1.0f - t), 0.94f + 0.05f * (1.0f - t),
+                       1.0f, alpha};
+      lineRenderer->AddLine(ribbon.nodes[i].pos, ribbon.nodes[i + 1].pos,
+                            color);
+    }
+  }
+
+  // 2. 独立風ストリーク描画（波打つ短い流線）
+  constexpr int kStreakSegments = 4;
+  for (const auto &streak : oneLaneWindStreaks_) {
+    if (!streak.active || streak.lifeTime <= 0.0f) {
+      continue;
+    }
+    float lifeT = std::clamp(streak.age / streak.lifeTime, 0.0f, 1.0f);
+    float lifeAlpha = std::sin(lifeT * kPi); // 0 -> 1 -> 0
+    if (lifeAlpha <= 0.01f) {
+      continue;
+    }
+
+    Vector3 prevPt = streak.headPos;
+    for (int s = 1; s <= kStreakSegments; ++s) {
+      float segT = static_cast<float>(s) / static_cast<float>(kStreakSegments);
+      float zOff = -streak.length * segT;
+      float yOff = std::sin(streak.wavePhase + segT * 4.0f +
+                            oneLaneWindTimer_ * 10.0f) *
+                   streak.waveAmp;
+      Vector3 nextPt = {streak.headPos.x, streak.headPos.y + yOff,
+                        streak.headPos.z + zOff};
+
+      float segFade = 1.0f - std::abs(segT - 0.45f) * 1.6f;
+      segFade = std::clamp(segFade, 0.15f, 1.0f);
+      Vector4 color = {0.86f, 0.96f, 1.0f, 0.72f * lifeAlpha * segFade};
+      lineRenderer->AddLine(prevPt, nextPt, color);
+      prevPt = nextPt;
+    }
+  }
+}
+
 void GameSceneEffect::Draw(class Draw &draw) {
   if (dustEffect_) {
     dustEffect_->Draw(draw);
@@ -473,6 +694,10 @@ void GameSceneEffect::Draw(class Draw &draw) {
   if (speedTrailEffect_) {
     speedTrailEffect_->Draw(draw);
   }
+  if (oneLaneWindEffect_) {
+    oneLaneWindEffect_->Draw(draw);
+  }
+  DrawOneLaneWindLines(draw);
   if (itemGetEffect_) {
     itemGetEffect_->Draw(draw);
   }
@@ -552,6 +777,8 @@ void GameSceneEffect::ImGui() {
 
   if (ImGui::CollapsingHeader("パーティクル一覧")) {
     ImGui::Checkbox("スピードライン有効", &speedTrailActive_);
+    ImGui::SameLine();
+    ImGui::Checkbox("1レーン後方風有効", &oneLaneWindActive_);
 
     if (ImGui::Button("テスト: ジャンプエフェクト")) {
       EmitJump(lastPlayerPos_);
@@ -583,6 +810,7 @@ void GameSceneEffect::ImGui() {
     if (landEffect_) landEffect_->ImGui();
     if (slideEffect_) slideEffect_->ImGui();
     if (speedTrailEffect_) speedTrailEffect_->ImGui();
+    if (oneLaneWindEffect_) oneLaneWindEffect_->ImGui();
     if (itemGetEffect_) itemGetEffect_->ImGui();
     if (obstacleBreakEffect_) obstacleBreakEffect_->ImGui();
     if (playerHitEffect_) playerHitEffect_->ImGui();

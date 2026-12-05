@@ -58,10 +58,5 @@ public:
   /// 1レーン（右サイドビュー）モード中かどうか
   /// </summary>
   virtual bool IsOneLaneMode() const { return false; }
-
-  /// <summary>
-  /// 1レーンモード中の走行距離を取得
-  /// </summary>
-  virtual float GetRightSideDistance() const { return 0.0f; }
 };
 

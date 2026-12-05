@@ -3,6 +3,7 @@
 #include "RenderObject.h"
 #include <Engine.h>
 #include <Entity/Obstacle.h>
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <vector>
@@ -27,6 +28,9 @@ private:
   static constexpr int kDefaultMaxLaneIndex = 1;
   static constexpr float kDefaultLaneWidth = 2.0f;
   static constexpr float kDefaultOneLaneWidthMultiplier = 1.0f;
+  static constexpr float kDefaultOneLaneObstacleIntervalMultiplier = 1.5f;
+  static constexpr int kDefaultOneLaneTotalWaves = 10;
+  static constexpr float kOneLaneWavePassZ = -1.0f;
   static constexpr float kDefaultBaseScrollSpeed = 0.2f;
   static constexpr float kDefaultMaxScrollSpeed = 1.0f;
   static constexpr float kDefaultScrollAcceleration = 0.0001f;
@@ -318,6 +322,13 @@ private:
       kDefaultMinObstacleDistance; // 最小生成間隔（距離の下限・物理的接触防止）
   float maxObstacleDistance_ =
       kDefaultMaxObstacleDistance; // 最大生成間隔（高速時にもフレーム猶予を圧縮しない上限値）
+  float oneLaneObstacleIntervalMultiplier_ =
+      kDefaultOneLaneObstacleIntervalMultiplier; // 1レーン時の障害物出現間隔倍率（通常より広くする）
+  int oneLaneTotalWaves_ =
+      kDefaultOneLaneTotalWaves; // 1レーンモード終了までの規定ウェーブ数
+  int oneLaneSpawnedWaves_ = 0;  // 現在の1レーンで生成済みのウェーブ数
+  int oneLaneClearedWaves_ = 0;  // 現在の1レーンで通過・回避済みのウェーブ数
+  bool isOneLaneWaveSessionActive_ = false; // 1レーンウェーブ集計中フラグ
 
   float noSpawnChance_ =
       kDefaultNoSpawnChance; // 障害物が出現しない空ウェーブの発生確率（密度を保つためさらに控えめに設定）
@@ -441,6 +452,11 @@ public:
   /// </summary>
   void SetupOneLaneInitialObstacles();
 
+  /// <summary>
+  /// 1レーンモードのウェーブ集計セッションを終了する
+  /// </summary>
+  void EndOneLaneWaveSession();
+
   void SetLaneWidth(float width) {
     if (laneWidth_ == width)
       return;
@@ -478,6 +494,29 @@ public:
   void SetMaxObstacleDistance(float dist) {
     maxObstacleDistance_ = dist;
   } // 最大生成間隔（距離）を設定
+
+  float GetOneLaneObstacleIntervalMultiplier() const {
+    return oneLaneObstacleIntervalMultiplier_;
+  } // 1レーン時の障害物出現間隔倍率を取得
+  void SetOneLaneObstacleIntervalMultiplier(float mult) {
+    oneLaneObstacleIntervalMultiplier_ = (std::max)(0.5f, mult);
+  } // 1レーン時の障害物出現間隔倍率を設定
+
+  int GetOneLaneTotalWaves() const {
+    return oneLaneTotalWaves_;
+  } // 1レーン終了までの規定ウェーブ数を取得
+  void SetOneLaneTotalWaves(int waves) {
+    oneLaneTotalWaves_ = (std::max)(1, waves);
+  } // 1レーン終了までの規定ウェーブ数を設定
+  int GetOneLaneSpawnedWaves() const { return oneLaneSpawnedWaves_; }
+  int GetOneLaneClearedWaves() const { return oneLaneClearedWaves_; }
+  int GetOneLaneRemainingWaves() const {
+    return (std::max)(0, oneLaneTotalWaves_ - oneLaneClearedWaves_);
+  }
+  bool IsOneLaneWavesCompleted() const {
+    return isOneLaneWaveSessionActive_ &&
+           oneLaneClearedWaves_ >= oneLaneTotalWaves_;
+  }
 
   float GetBaseActionFrames() const {
     return baseActionFrames_;

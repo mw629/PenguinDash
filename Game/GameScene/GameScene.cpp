@@ -248,6 +248,7 @@ void GameScene::ResetGame() {
   boss_->Reset();
   bossBattleController_->Reset();
   effectManager_->ClearBarrier();
+  effectManager_->ClearOneLaneWind();
   scoreManager_->Reset();
   achievementManager_->Reset();
   crashEffect_->Reset();
@@ -329,6 +330,7 @@ void GameScene::StartPlaying() {
   boss_->Reset();
 
   effectManager_->ClearBarrier();
+  effectManager_->ClearOneLaneWind();
   SoundManager::GetInstance()->PlayBGM(SoundManager::BGM::Play);
 }
 
@@ -507,10 +509,10 @@ void GameScene::UpdateWorldEntities(float timeScale, float speedMultiplier) {
   stageSettings_->Update(view, timeScale, activeWaterTime);
 
   // --- エフェクト・パーティクルの更新と接地土煙・雪しぶきの発生判定 ---
-  effectManager_->PlayingUpdate(view, player_->GetTransform().translate);
-
-  // スピードライン（十分に加速した高速スクロール時に速度連動で風の粒子を発生）
+  // スピードライン（通常3レーン時の高速疾走粒子）
+  // ※ 1レーン時は画面集中線・前方スピードラインの代わりに、プレイヤーから後ろ(-Z)への風演出を出す
   float curScrollSpeed = stageSettings_->GetScrollSpeed();
+  bool isOneLane = IsOneLaneMode();
   float trailSpeedScale = 1.0f;
   if (curScrollSpeed >= windStartSpeed_) {
     float speedRange = (std::max)(0.001f, windMaxSpeed_ - windStartSpeed_);
@@ -518,8 +520,13 @@ void GameScene::UpdateWorldEntities(float timeScale, float speedMultiplier) {
         std::clamp((curScrollSpeed - windStartSpeed_) / speedRange, 0.0f, 1.5f);
     trailSpeedScale = 1.0f + speedProgress * 1.5f;
   }
-  effectManager_->SetSpeedTrailActive(curScrollSpeed >= windStartSpeed_,
+  effectManager_->SetSpeedTrailActive(!isOneLane && curScrollSpeed >= windStartSpeed_,
                                       trailSpeedScale);
+  float baseSpeed = (std::max)(0.05f, stageSettings_->GetBaseScrollSpeed());
+  float oneLaneWindSpeedScale = std::clamp(curScrollSpeed / baseSpeed, 0.6f, 2.5f);
+  effectManager_->SetOneLaneWindActive(isOneLane, oneLaneWindSpeedScale);
+
+  effectManager_->PlayingUpdate(view, player_->GetTransform().translate);
 
   if (player_->GetIsRolling()) {
     // お腹滑り（ロール）中は激しい雪しぶきを連続発生
@@ -935,7 +942,8 @@ void GameScene::DrawUI(class Draw &draw) {
   ctx.topRankings = scoreManager_->GetTopRankings();
   ctx.topScoreRankings = scoreManager_->GetTopScoreRankings();
   ctx.isOneLaneMode = IsOneLaneMode();
-  ctx.rightSideDistance = GetRightSideDistance();
+  ctx.oneLaneClearedWaves = stageSettings_->GetOneLaneClearedWaves();
+  ctx.oneLaneTotalWaves = stageSettings_->GetOneLaneTotalWaves();
   ctx.boss = boss_.get();
   ctx.stageSettings = stageSettings_.get();
   ctx.reflectLane = bossBattleController_->GetReflectLane();
@@ -1982,6 +1990,10 @@ bool GameScene::SaveSettingsToJson(const std::string &fileName) {
         stageSettings_->GetMinObstacleDistance();
     root["stage"]["maxObstacleDistance"] =
         stageSettings_->GetMaxObstacleDistance();
+    root["stage"]["oneLaneObstacleIntervalMultiplier"] =
+        stageSettings_->GetOneLaneObstacleIntervalMultiplier();
+    root["stage"]["oneLaneTotalWaves"] =
+        stageSettings_->GetOneLaneTotalWaves();
     root["stage"]["baseActionFrames"] = stageSettings_->GetBaseActionFrames();
     root["stage"]["minGraceFrames"] = stageSettings_->GetMinGraceFrames();
     root["stage"]["maxGraceFrames"] = stageSettings_->GetMaxGraceFrames();
@@ -2313,6 +2325,12 @@ bool GameScene::LoadSettingsFromJson(const std::string &fileName) {
       if (st.contains("maxObstacleDistance"))
         stageSettings_->SetMaxObstacleDistance(
             st["maxObstacleDistance"].get<float>());
+      if (st.contains("oneLaneObstacleIntervalMultiplier"))
+        stageSettings_->SetOneLaneObstacleIntervalMultiplier(
+            st["oneLaneObstacleIntervalMultiplier"].get<float>());
+      if (st.contains("oneLaneTotalWaves"))
+        stageSettings_->SetOneLaneTotalWaves(
+            st["oneLaneTotalWaves"].get<int>());
       if (st.contains("baseActionFrames"))
         stageSettings_->SetBaseActionFrames(
             st["baseActionFrames"].get<float>());
@@ -2672,6 +2690,8 @@ void GameScene::ResetSettingsToDefault() {
   stageSettings_->SetScrollAcceleration(0.0001f);
   stageSettings_->SetMinObstacleDistance(6.0f);
   stageSettings_->SetMaxObstacleDistance(45.0f);
+  stageSettings_->SetOneLaneObstacleIntervalMultiplier(1.5f);
+  stageSettings_->SetOneLaneTotalWaves(10);
   stageSettings_->SetBaseActionFrames(30.0f);
   stageSettings_->SetMinGraceFrames(5.0f);
   stageSettings_->SetMaxGraceFrames(15.0f);
@@ -3147,7 +3167,9 @@ void GameScene::UpdateWindPostEffect(float dt) {
   float animSpeedScale = windAnimSpeedMin_;
 
   // ゲームプレイ中 (Playing) かつ 風エフェクト有効時のみ、十分に速度が出てから発動
-  if (windPostEffectEnabled_ && (GetGameState() == GameState::Playing || GetGameState() == GameState::FirstPlaceCutIn)) {
+  // ※ 1レーンモード時は横視点のため画面集中線（風ポストエフェクト）を無効化する
+  if (windPostEffectEnabled_ && !IsOneLaneMode() &&
+      (GetGameState() == GameState::Playing || GetGameState() == GameState::FirstPlaceCutIn)) {
     float curSpeed = stageSettings_->GetScrollSpeed();
     if (curSpeed > windStartSpeed_) {
       float speedRange = (std::max)(0.001f, windMaxSpeed_ - windStartSpeed_);

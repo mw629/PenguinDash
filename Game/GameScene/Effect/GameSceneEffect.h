@@ -2,7 +2,9 @@
 #include "HexBarrier.h"
 #include <Emitter.h>
 #include <Engine.h>
+#include <deque>
 #include <memory>
+#include <vector>
 
 enum class BarrierEffectState { Inactive, Deploying, Active, Breaking };
 
@@ -99,6 +101,20 @@ public:
   }
   bool GetSpeedTrailActive() const { return speedTrailActive_; }
 
+  /// <summary>
+  /// 1レーン時のプレイヤー後方（-Z方向）風演出の有効・無効と速度倍率を設定
+  /// </summary>
+  void SetOneLaneWindActive(bool active, float speedScale = 1.0f) {
+    oneLaneWindActive_ = active;
+    oneLaneWindSpeedScale_ = speedScale;
+  }
+  bool GetOneLaneWindActive() const { return oneLaneWindActive_; }
+
+  /// <summary>
+  /// 1レーン時の後方風演出を即時クリア（リセット時用）
+  /// </summary>
+  void ClearOneLaneWind();
+
   Emitter* GetSnowEffect() const { return snowEffect_.get(); }
   Emitter* GetDiamondDustEffect() const { return diamondDustEffect_.get(); }
 
@@ -178,6 +194,8 @@ private:
 
   void UpdateBarrier(const Matrix4x4 &view, const Vector3 &playerPos, float deltaTime);
   void UpdateBarrier(const Matrix4x4 &view, const Vector3 &playerPos) { UpdateBarrier(view, playerPos, Engine::kDefaultDeltaTime); }
+  void UpdateOneLaneWindLines(const Vector3 &playerPos, float deltaTime);
+  void DrawOneLaneWindLines(class Draw &draw);
 
   std::unique_ptr<Emitter> dustEffect_;
   std::unique_ptr<Emitter> snowEffect_;
@@ -186,6 +204,7 @@ private:
   std::unique_ptr<Emitter> landEffect_;
   std::unique_ptr<Emitter> slideEffect_;
   std::unique_ptr<Emitter> speedTrailEffect_;
+  std::unique_ptr<Emitter> oneLaneWindEffect_;
   std::unique_ptr<Emitter> itemGetEffect_;
   std::unique_ptr<Emitter> obstacleBreakEffect_;
   std::unique_ptr<Emitter> playerHitEffect_;
@@ -195,6 +214,40 @@ private:
   bool speedTrailActive_ = false;
   float speedTrailSpeedScale_ = 1.0f;
   float speedTrailBaseVelocityZ_ = -0.85f;
+
+  // 1レーン時・プレイヤー後方（-Z方向）への風演出
+  struct WindRibbonNode {
+    Vector3 pos = {0.0f, 0.0f, 0.0f};
+    float age = 0.0f;
+  };
+  struct WindRibbon {
+    Vector3 offset = {0.0f, 0.0f, 0.0f};
+    float wavePhase = 0.0f;
+    float waveAmpY = 0.08f;
+    float waveAmpX = 0.04f;
+    float waveFreq = 7.0f;
+    std::deque<WindRibbonNode> nodes;
+  };
+  struct WindStreak {
+    bool active = false;
+    Vector3 headPos = {0.0f, 0.0f, 0.0f};
+    float length = 3.0f;
+    float speed = 0.55f;
+    float age = 0.0f;
+    float lifeTime = 0.45f;
+    float wavePhase = 0.0f;
+    float waveAmp = 0.08f;
+  };
+  static constexpr int kOneLaneWindRibbonCount = 4;
+  static constexpr size_t kOneLaneWindRibbonMaxNodes = 18;
+  static constexpr int kOneLaneWindStreakCount = 12;
+  bool oneLaneWindActive_ = false;
+  float oneLaneWindSpeedScale_ = 1.0f;
+  float oneLaneWindBaseVelocityZ_ = -0.55f;
+  float oneLaneWindTimer_ = 0.0f;
+  float oneLaneWindStreakSpawnTimer_ = 0.0f;
+  std::vector<WindRibbon> oneLaneWindRibbons_;
+  std::vector<WindStreak> oneLaneWindStreaks_;
 
   // バリア
   std::unique_ptr<HexBarrier> barrier_;
